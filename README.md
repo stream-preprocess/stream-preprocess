@@ -12,6 +12,8 @@ Each package has its own Composer metadata and documentation. Development tools 
 
 `applications` contains packages that apply the pipeline to specific tasks; it does not imply that they are standalone executables.
 
+See [Architecture](docs/architecture.md) for package relationships and the direction of the ecosystem.
+
 ## Development
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and development instructions.

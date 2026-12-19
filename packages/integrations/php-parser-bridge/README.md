@@ -4,12 +4,20 @@ A shared, lazily parsed PHP AST for `stream-preprocess/pipeline`, backed by niki
 
 ## Installation
 
-Until the packages are published on Packagist, add both distribution repositories to your project's root Composer configuration and explicitly require their development branches:
+Requires PHP 8.3 or later.
+
+Until this package is published on Packagist, add both distribution repositories to your project's root Composer configuration and explicitly require their development branches:
 
 ```sh
 composer config repositories.stream-preprocess-pipeline vcs https://github.com/stream-preprocess/pipeline.git
 composer config repositories.stream-preprocess-php-parser-bridge vcs https://github.com/stream-preprocess/php-parser-bridge.git
 composer require stream-preprocess/pipeline:dev-master stream-preprocess/php-parser-bridge:dev-master
+```
+
+After publication, install a released version with:
+
+```sh
+composer require stream-preprocess/php-parser-bridge
 ```
 
 ## Usage
@@ -31,6 +39,14 @@ Pipe::transform(new AstTransformer(), Priority::Macro, $phpFiles);
 
 Parsing requires a seekable source stream. Its position is restored after reading, and parsing errors propagate to the caller. The shared attribute and dirty-state protocol are experimental.
 
+## Documentation
+
+- [Architecture](https://github.com/stream-preprocess/stream-preprocess/blob/master/docs/architecture.md) — package relationships and the direction of the ecosystem.
+
 ## Development
 
 See the monorepo's [contributing guide](https://github.com/stream-preprocess/stream-preprocess/blob/master/CONTRIBUTING.md) for setup and development instructions.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
