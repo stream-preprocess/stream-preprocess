@@ -7,10 +7,13 @@ namespace StreamPreprocess\Unfinal;
 use PhpParser\Node\Stmt\Class_;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use StreamPreprocess\PhpParserBridge\AstDocument;
 use StreamPreprocess\PhpParserBridge\AstMiddleware;
 use StreamPreprocess\PhpParserBridge\AstTransformer;
+use StreamPreprocess\PhpParserBridge\Internal\StreamWriter as AstStreamWriter;
+use StreamPreprocess\Pipeline\FileStreamWrapper;
 use StreamPreprocess\Pipeline\HandlerInterface;
 use StreamPreprocess\Pipeline\Pattern;
 use StreamPreprocess\Pipeline\Pipe;
@@ -33,6 +36,17 @@ use function unlink;
 #[CoversClass(UnfinalTransformer::class)]
 #[CoversClass(UnfinalVisitor::class)]
 #[CoversClass(StreamWriter::class)]
+#[UsesClass(AstDocument::class)]
+#[UsesClass(AstMiddleware::class)]
+#[UsesClass(AstTransformer::class)]
+#[UsesClass(AstStreamWriter::class)]
+#[UsesClass(FileStreamWrapper::class)]
+#[UsesClass(Pattern::class)]
+#[UsesClass(Pattern\ExtRegistry::class)]
+#[UsesClass(Pattern\Suffix::class)]
+#[UsesClass(Pipe::class)]
+#[UsesClass(StreamRequest::class)]
+#[UsesClass(StreamResponse::class)]
 final class UnfinalTransformerTest extends TestCase
 {
     use EnsuresClassesLoaded;

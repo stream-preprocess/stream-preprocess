@@ -41,15 +41,11 @@ jobs:
         run: vendor/bin/phpunit --no-configuration tools/tests
 
   phpunit:
-    name: PHPUnit ${{ matrix.package }} PHP ${{ matrix.php }} (${{ matrix.dependencies }})
+    name: PHPUnit PHP ${{ matrix.php }} (${{ matrix.dependencies }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        package:
-          - packages/core/pipeline
-          - packages/integrations/php-parser-bridge
-          - packages/applications/unfinal
         php: ['8.3', '8.4', '8.5', '8.6']
         dependencies: [highest, lowest]
     steps:
@@ -69,12 +65,11 @@ jobs:
       - name: Install PHPUnit
         run: composer bin phpunit install --no-interaction --no-progress
       - name: Run tests
-        working-directory: ${{ matrix.package }}
-        run: composer test
+        run: vendor/bin/phpunit
       - name: Run integration smoke test
-        if: matrix.package != 'packages/core/pipeline'
-        working-directory: ${{ matrix.package }}
-        run: composer smoke
+        run: |
+          php packages/integrations/php-parser-bridge/tests/smoke.php
+          php packages/applications/unfinal/tests/smoke.php
 
   phpstan:
     name: PHPStan ${{ matrix.package }}

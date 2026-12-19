@@ -25,6 +25,12 @@ Alternatively, run `composer setup` from any of these directories to install the
 
 ## Checks
 
+Run all package test suites together from the repository root:
+
+```sh
+vendor/bin/phpunit
+```
+
 Run the tests, static analysis, and style checks from the package directory:
 
 ```sh

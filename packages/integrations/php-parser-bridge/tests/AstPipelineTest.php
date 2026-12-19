@@ -7,6 +7,7 @@ namespace StreamPreprocess\PhpParserBridge;
 use PhpParser\Error;
 use PhpParser\Node\Stmt\Class_;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use StreamPreprocess\PhpParserBridge\Fixtures\FailingReadStream;
@@ -28,6 +29,8 @@ use function stream_wrapper_unregister;
 #[CoversClass(AstMiddleware::class)]
 #[CoversClass(AstDocument::class)]
 #[CoversClass(StreamWriter::class)]
+#[UsesClass(StreamRequest::class)]
+#[UsesClass(StreamResponse::class)]
 final class AstPipelineTest extends TestCase
 {
     public function testCleanResponseRemainsLazy(): void
