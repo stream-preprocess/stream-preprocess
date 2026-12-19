@@ -22,6 +22,14 @@ final class FailingReadStream
         return 0;
     }
 
+    /**
+     * @return array{}
+     */
+    public function stream_stat(): array
+    {
+        return [];
+    }
+
     public function stream_seek(int $offset, int $whence): bool
     {
         ++self::$restores;
