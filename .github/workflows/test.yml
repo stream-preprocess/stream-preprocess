@@ -33,6 +33,19 @@ jobs:
           done
       - name: Check external dependency constraints
         run: php tools/check-composer-dependencies.php
+      - name: Identify PHP environment
+        id: php-environment
+        run: |
+          # The PHP expression uses PHP variables, not shell variables.
+          # shellcheck disable=SC2016
+          php -r '$extensions = get_loaded_extensions(); sort($extensions); $versions = []; foreach ($extensions as $extension) { $versions[$extension] = phpversion($extension) ?: ""; } echo "key=", hash("sha256", PHP_VERSION . "|" . PHP_INT_SIZE . "|" . json_encode($versions, JSON_THROW_ON_ERROR)), PHP_EOL;' >> "$GITHUB_OUTPUT"
+      - name: Restore installed Composer dependencies
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            vendor
+            vendor-bin/*/vendor
+          key: composer-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.php-environment.outputs.key }}-phpunit-${{ hashFiles('composer.json', 'composer.lock', 'vendor-bin/*/composer.json', 'vendor-bin/*/composer.lock') }}
       - name: Install PHPUnit
         run: |
           composer install --no-interaction --no-progress
@@ -56,14 +69,29 @@ jobs:
           extensions: opcache
           coverage: none
           tools: composer
-      - name: Install highest dependencies
+      - name: Resolve highest dependencies
         if: matrix.dependencies == 'highest'
-        run: composer update --no-interaction --no-progress
-      - name: Install lowest dependencies
+        run: composer update --no-install --no-interaction --no-progress
+      - name: Resolve lowest dependencies
         if: matrix.dependencies == 'lowest'
-        run: composer update --prefer-lowest --no-interaction --no-progress
-      - name: Install PHPUnit
-        run: composer bin phpunit install --no-interaction --no-progress
+        run: composer update --prefer-lowest --no-install --no-interaction --no-progress
+      - name: Identify PHP environment
+        id: php-environment
+        run: |
+          # The PHP expression uses PHP variables, not shell variables.
+          # shellcheck disable=SC2016
+          php -r '$extensions = get_loaded_extensions(); sort($extensions); $versions = []; foreach ($extensions as $extension) { $versions[$extension] = phpversion($extension) ?: ""; } echo "key=", hash("sha256", PHP_VERSION . "|" . PHP_INT_SIZE . "|" . json_encode($versions, JSON_THROW_ON_ERROR)), PHP_EOL;' >> "$GITHUB_OUTPUT"
+      - name: Restore installed Composer dependencies
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            vendor
+            vendor-bin/*/vendor
+          key: composer-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.php-environment.outputs.key }}-phpunit-${{ hashFiles('composer.json', 'composer.lock', 'vendor-bin/*/composer.json', 'vendor-bin/*/composer.lock') }}
+      - name: Install dependencies and PHPUnit
+        run: |
+          composer install --no-interaction --no-progress
+          composer bin phpunit install --no-interaction --no-progress
       - name: Run tests
         run: vendor/bin/phpunit
       - name: Run integration smoke test
@@ -81,8 +109,23 @@ jobs:
           php-version: '8.6'
           coverage: none
           tools: composer
+      - name: Resolve dependencies
+        run: composer update --no-install --no-interaction --no-progress
+      - name: Identify PHP environment
+        id: php-environment
+        run: |
+          # The PHP expression uses PHP variables, not shell variables.
+          # shellcheck disable=SC2016
+          php -r '$extensions = get_loaded_extensions(); sort($extensions); $versions = []; foreach ($extensions as $extension) { $versions[$extension] = phpversion($extension) ?: ""; } echo "key=", hash("sha256", PHP_VERSION . "|" . PHP_INT_SIZE . "|" . json_encode($versions, JSON_THROW_ON_ERROR)), PHP_EOL;' >> "$GITHUB_OUTPUT"
+      - name: Restore installed Composer dependencies
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            vendor
+            vendor-bin/*/vendor
+          key: composer-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.php-environment.outputs.key }}-phpstan-${{ hashFiles('composer.json', 'composer.lock', 'vendor-bin/*/composer.json', 'vendor-bin/*/composer.lock') }}
       - name: Install dependencies
-        run: composer update --no-interaction --no-progress
+        run: composer install --no-interaction --no-progress
       - name: Install PHPStan and PHPUnit
         id: install
         run: |
@@ -111,8 +154,23 @@ jobs:
           php-version: '8.6'
           coverage: none
           tools: composer
+      - name: Resolve dependencies
+        run: composer update --no-install --no-interaction --no-progress
+      - name: Identify PHP environment
+        id: php-environment
+        run: |
+          # The PHP expression uses PHP variables, not shell variables.
+          # shellcheck disable=SC2016
+          php -r '$extensions = get_loaded_extensions(); sort($extensions); $versions = []; foreach ($extensions as $extension) { $versions[$extension] = phpversion($extension) ?: ""; } echo "key=", hash("sha256", PHP_VERSION . "|" . PHP_INT_SIZE . "|" . json_encode($versions, JSON_THROW_ON_ERROR)), PHP_EOL;' >> "$GITHUB_OUTPUT"
+      - name: Restore installed Composer dependencies
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            vendor
+            vendor-bin/*/vendor
+          key: composer-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.php-environment.outputs.key }}-ecs-${{ hashFiles('composer.json', 'composer.lock', 'vendor-bin/*/composer.json', 'vendor-bin/*/composer.lock') }}
       - name: Install dependencies
-        run: composer update --no-interaction --no-progress
+        run: composer install --no-interaction --no-progress
       - name: Install EasyCS
         id: install
         run: composer bin tools install --no-interaction --no-progress
@@ -143,8 +201,23 @@ jobs:
           php-version: '8.6'
           coverage: pcov
           tools: composer
+      - name: Resolve dependencies
+        run: composer update --no-install --no-interaction --no-progress
+      - name: Identify PHP environment
+        id: php-environment
+        run: |
+          # The PHP expression uses PHP variables, not shell variables.
+          # shellcheck disable=SC2016
+          php -r '$extensions = get_loaded_extensions(); sort($extensions); $versions = []; foreach ($extensions as $extension) { $versions[$extension] = phpversion($extension) ?: ""; } echo "key=", hash("sha256", PHP_VERSION . "|" . PHP_INT_SIZE . "|" . json_encode($versions, JSON_THROW_ON_ERROR)), PHP_EOL;' >> "$GITHUB_OUTPUT"
+      - name: Restore installed Composer dependencies
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            vendor
+            vendor-bin/*/vendor
+          key: composer-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.php-environment.outputs.key }}-infection-${{ hashFiles('composer.json', 'composer.lock', 'vendor-bin/*/composer.json', 'vendor-bin/*/composer.lock') }}
       - name: Install dependencies
-        run: composer update --no-interaction --no-progress
+        run: composer install --no-interaction --no-progress
       - name: Install Infection, PHPUnit and PHPStan
         run: |
           composer bin infection install --no-interaction --no-progress
