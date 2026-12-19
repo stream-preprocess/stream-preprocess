@@ -42,3 +42,17 @@ vendor/bin/infection --threads=max
 ```
 
 The unfinal Infection configuration fails if any mutation times out.
+
+## Package repositories
+
+The subtree split workflow publishes the history of each package on pushes to the monorepo's `master` branch. It can also be run manually from `master`.
+
+| Monorepo path | Destination |
+| --- | --- |
+| `packages/core/pipeline` | `stream-preprocess/pipeline` |
+| `packages/integrations/php-parser-bridge` | `stream-preprocess/php-parser-bridge` |
+| `packages/applications/unfinal` | `stream-preprocess/unfinal` |
+
+Each split is pushed to the destination's `master` branch without force. Keep the destination branches writable by the split app and avoid independent commits on them. The workflow does not create repositories or publish tags or releases.
+
+To enable the workflow, create the destination repositories and install a GitHub App on them with **Contents: read and write** and **Workflows: read and write** repository permissions. The workflow permission is needed for pipeline's historical workflow files. Configure the monorepo's `SUBTREE_SPLIT_APP_CLIENT_ID` Actions variable and `SUBTREE_SPLIT_APP_PRIVATE_KEY` Actions secret with the app's client ID and private key. Once configured, run the workflow on `master` to perform the initial split.

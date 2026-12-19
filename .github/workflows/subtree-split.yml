@@ -1,0 +1,55 @@
+name: Split packages
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: subtree-split
+  cancel-in-progress: false
+
+jobs:
+  split:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: packages/core/pipeline
+            repository: pipeline
+          - package: packages/integrations/php-parser-bridge
+            repository: php-parser-bridge
+          - package: packages/applications/unfinal
+            repository: unfinal
+    steps:
+      - uses: actions/checkout@v4.4.0
+        with:
+          ref: master
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/create-github-app-token@v3.5.0
+        id: app-token
+        with:
+          client-id: ${{ vars.SUBTREE_SPLIT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SUBTREE_SPLIT_APP_PRIVATE_KEY }}
+          owner: stream-preprocess
+          repositories: ${{ matrix.repository }}
+          permission-contents: write
+          permission-workflows: write
+      - name: Split and push
+        env:
+          PACKAGE_PATH: ${{ matrix.package }}
+          TARGET_REPOSITORY: ${{ matrix.repository }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          split_commit=$(git subtree split --prefix="$PACKAGE_PATH" HEAD)
+          auth=$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w 0)
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          git push "https://github.com/stream-preprocess/$TARGET_REPOSITORY.git" "$split_commit:refs/heads/master"
