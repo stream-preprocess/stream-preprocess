@@ -2,6 +2,9 @@
     "name": "stream-preprocess/unfinal",
     "type": "library",
     "license": "MIT",
+    "support": {
+        "issues": "https://github.com/stream-preprocess/stream-preprocess/issues"
+    },
     "require": {
         "php": "^8.3",
         "ext-tokenizer": "*",

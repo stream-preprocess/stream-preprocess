@@ -2,6 +2,9 @@
     "name": "stream-preprocess/php-parser-bridge",
     "type": "library",
     "license": "MIT",
+    "support": {
+        "issues": "https://github.com/stream-preprocess/stream-preprocess/issues"
+    },
     "require": {
         "php": "^8.3",
         "stream-preprocess/pipeline": "^0.0.1",
