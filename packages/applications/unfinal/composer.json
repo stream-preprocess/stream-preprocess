@@ -5,7 +5,7 @@
     "require": {
         "php": "^8.3",
         "ext-tokenizer": "*",
-        "stream-preprocess/pipeline": "^0.0.1 || dev-master"
+        "stream-preprocess/pipeline": "^0.0.1"
     },
     "autoload": {
         "psr-4": {

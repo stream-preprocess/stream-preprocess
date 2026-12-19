@@ -6,13 +6,7 @@ A pipeline transformer that removes `final` modifiers from PHP classes, methods 
 
 Requires PHP 8.3 or later with the tokenizer extension.
 
-The package is available on Packagist. Until the first stable releases are tagged, install the development branches explicitly:
-
-```sh
-composer require stream-preprocess/pipeline:dev-master stream-preprocess/unfinal:dev-master
-```
-
-After the first stable release, install a released version with:
+Install the package with Composer:
 
 ```sh
 composer require stream-preprocess/unfinal
