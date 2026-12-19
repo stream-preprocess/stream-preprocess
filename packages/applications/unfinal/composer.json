@@ -16,9 +16,6 @@
             "StreamPreprocess\\Unfinal\\": "tests/"
         }
     },
-    "config": {
-        "sort-packages": true
-    },
     "scripts": {
         "setup": [
             "@composer --working-dir=../../.. install",
@@ -35,5 +32,8 @@
             "@ecs",
             "@smoke"
         ]
+    },
+    "config": {
+        "sort-packages": true
     }
 }

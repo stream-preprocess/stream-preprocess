@@ -1,16 +1,8 @@
 {
-    "name": "stream-preprocess/monorepo",
+    "name": "stream-preprocess/stream-preprocess",
     "type": "project",
+    "description": "A monorepo for composable PHP stream preprocessing packages",
     "license": "MIT",
-    "require": {
-        "php": "^8.3"
-    },
-    "require-dev": {
-        "bamarni/composer-bin-plugin": "^1.9",
-        "stream-preprocess/pipeline": "@dev",
-        "stream-preprocess/php-parser-bridge": "@dev",
-        "stream-preprocess/unfinal": "@dev"
-    },
     "repositories": [
         {
             "type": "path",
@@ -20,6 +12,15 @@
             }
         }
     ],
+    "require": {
+        "php": "^8.3"
+    },
+    "require-dev": {
+        "bamarni/composer-bin-plugin": "^1.9",
+        "stream-preprocess/pipeline": "@dev",
+        "stream-preprocess/php-parser-bridge": "@dev",
+        "stream-preprocess/unfinal": "@dev"
+    },
     "autoload-dev": {
         "psr-4": {
             "StreamPreprocess\\Pipeline\\": "packages/core/pipeline/tests/",

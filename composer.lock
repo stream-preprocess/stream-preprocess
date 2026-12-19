@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3a34c0df1c895c06c75e1c58cfdf9899",
+    "content-hash": "29197b46fd75eeb6156f8d372113b947",
     "packages": [],
     "packages-dev": [
         {
@@ -129,7 +129,7 @@
             "dist": {
                 "type": "path",
                 "url": "packages/integrations/php-parser-bridge",
-                "reference": "3ecfd596684c28c68d609bd43878f23819d51899"
+                "reference": "0cdd222f4445ff4a613296d5f0a2a3032bd0f5ac"
             },
             "require": {
                 "nikic/php-parser": "^5.0",
@@ -242,7 +242,7 @@
             "dist": {
                 "type": "path",
                 "url": "packages/applications/unfinal",
-                "reference": "29b5bc581c1dbc824ba0580fcfa47a86a74d867f"
+                "reference": "3935951e2bddd1af7c5b6fbd1aecf13faba94715"
             },
             "require": {
                 "php": "^8.3",
