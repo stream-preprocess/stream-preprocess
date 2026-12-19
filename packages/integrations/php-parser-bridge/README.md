@@ -2,6 +2,18 @@
 
 A shared, lazily parsed PHP AST for `stream-preprocess/pipeline`, backed by nikic/php-parser 5.
 
+## Installation
+
+Until the packages are published on Packagist, add both distribution repositories to your project's root Composer configuration and explicitly require their development branches:
+
+```sh
+composer config repositories.stream-preprocess-pipeline vcs https://github.com/stream-preprocess/pipeline.git
+composer config repositories.stream-preprocess-php-parser-bridge vcs https://github.com/stream-preprocess/php-parser-bridge.git
+composer require stream-preprocess/pipeline:dev-master stream-preprocess/php-parser-bridge:dev-master
+```
+
+## Usage
+
 ```php
 use StreamPreprocess\PhpParserBridge\AstMiddleware;
 use StreamPreprocess\PhpParserBridge\AstTransformer;

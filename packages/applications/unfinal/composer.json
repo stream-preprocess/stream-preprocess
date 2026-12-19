@@ -4,7 +4,8 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "stream-preprocess/pipeline": "@dev"
+        "ext-tokenizer": "*",
+        "stream-preprocess/pipeline": "^0.0.1 || dev-master"
     },
     "autoload": {
         "psr-4": {

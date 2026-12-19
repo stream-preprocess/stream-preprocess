@@ -129,12 +129,12 @@
             "dist": {
                 "type": "path",
                 "url": "packages/integrations/php-parser-bridge",
-                "reference": "0cdd222f4445ff4a613296d5f0a2a3032bd0f5ac"
+                "reference": "70e1b120f296e88ec38afe5939e14083a2266413"
             },
             "require": {
                 "nikic/php-parser": "^5.0",
                 "php": "^8.3",
-                "stream-preprocess/pipeline": "@dev"
+                "stream-preprocess/pipeline": "^0.0.1 || dev-master"
             },
             "type": "library",
             "autoload": {
@@ -242,11 +242,12 @@
             "dist": {
                 "type": "path",
                 "url": "packages/applications/unfinal",
-                "reference": "3935951e2bddd1af7c5b6fbd1aecf13faba94715"
+                "reference": "607e681dee93e8999fb571f883b34590d4d2c9c0"
             },
             "require": {
+                "ext-tokenizer": "*",
                 "php": "^8.3",
-                "stream-preprocess/pipeline": "@dev"
+                "stream-preprocess/pipeline": "^0.0.1 || dev-master"
             },
             "type": "library",
             "autoload": {

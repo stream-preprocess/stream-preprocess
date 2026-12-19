@@ -4,7 +4,7 @@
     "license": "MIT",
     "require": {
         "php": "^8.3",
-        "stream-preprocess/pipeline": "@dev",
+        "stream-preprocess/pipeline": "^0.0.1 || dev-master",
         "nikic/php-parser": "^5.0"
     },
     "autoload": {
