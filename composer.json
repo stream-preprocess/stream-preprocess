@@ -3,23 +3,25 @@
     "type": "project",
     "description": "A monorepo for composable PHP stream preprocessing packages",
     "license": "MIT",
-    "repositories": [
-        {
-            "type": "path",
-            "url": "packages/*/*",
-            "options": {
-                "symlink": true
-            }
-        }
-    ],
     "require": {
-        "php": "^8.3"
+        "php": "^8.3",
+        "ext-tokenizer": "*",
+        "nikic/php-parser": "^5.0"
     },
     "require-dev": {
-        "bamarni/composer-bin-plugin": "^1.9",
-        "stream-preprocess/pipeline": "@dev",
-        "stream-preprocess/php-parser-bridge": "@dev",
-        "stream-preprocess/unfinal": "@dev"
+        "bamarni/composer-bin-plugin": "^1.9"
+    },
+    "replace": {
+        "stream-preprocess/pipeline": "self.version",
+        "stream-preprocess/php-parser-bridge": "self.version",
+        "stream-preprocess/unfinal": "self.version"
+    },
+    "autoload": {
+        "psr-4": {
+            "StreamPreprocess\\Pipeline\\": "packages/core/pipeline/src/",
+            "StreamPreprocess\\PhpParserBridge\\": "packages/integrations/php-parser-bridge/src/",
+            "StreamPreprocess\\Unfinal\\": "packages/applications/unfinal/src/"
+        }
     },
     "autoload-dev": {
         "psr-4": {

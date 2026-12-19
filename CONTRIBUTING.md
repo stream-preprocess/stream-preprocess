@@ -11,8 +11,9 @@ composer install
 composer bin all install
 ```
 
-The root Composer project uses local path repositories for the three packages. The development tools and their dependencies are shared by all packages.
-Each package declares its own test autoloading; the root repeats those mappings because Composer only uses `autoload-dev` from the root project.
+The root Composer project autoloads the package sources directly and declares their shared external dependencies. The development tools and their dependencies are shared by all packages.
+Each package declares its own autoloading; the root repeats those mappings because Composer uses the root project's autoload configuration when developing the monorepo.
+When a package changes its external dependencies, update the root requirements as well: Composer does not resolve the individual package manifests during monorepo setup.
 
 Run package-specific checks from the directory of the package you are working on:
 
