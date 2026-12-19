@@ -113,13 +113,8 @@ jobs:
       - uses: shivammathur/setup-php@2.41.0
         with:
           php-version: '8.6'
-          extensions: pcntl
           coverage: pcov
           tools: composer
-      - name: Verify PHPUnit can enforce time limits
-        if: matrix.package == 'packages/applications/unfinal'
-        run: |
-          php -r 'exit(extension_loaded("pcntl") && function_exists("pcntl_signal") && function_exists("pcntl_async_signals") && function_exists("pcntl_alarm") ? 0 : 1);'
       - name: Install dependencies
         working-directory: ${{ matrix.package }}
         run: composer update --no-interaction --no-progress
@@ -132,13 +127,11 @@ jobs:
       - name: Run Infection
         working-directory: ${{ matrix.package }}
         run: ./vendor/bin/infection --threads=max
-      - name: Verify unfinal timeout guard with an alternate test order
+      - name: Verify unfinal write progress guard with an alternate test order
         if: matrix.package == 'packages/applications/unfinal'
         working-directory: ${{ matrix.package }}
         run: |
-          # The PHP expressions use PHP variables, not shell variables.
+          ./vendor/bin/infection src/Internal/StreamWriter.php --mutators=PlusEqual --threads=1 --no-interaction --min-msi=100 --logger-json="$RUNNER_TEMP/unfinal-timeout-check.json" --test-framework-extra-args="--order-by=random --random-order-seed=1 --cache-directory=$RUNNER_TEMP/unfinal-timeout-check --do-not-cache-result"
+          # The PHP expression uses PHP variables, not shell variables.
           # shellcheck disable=SC2016
-          test_args="$(php -r '$config = json_decode(file_get_contents("infection.json.dist"), true, flags: JSON_THROW_ON_ERROR); echo $config["testFrameworkExtraArgs"];')"
-          ./vendor/bin/infection src/Internal/StreamWriter.php --mutators=PlusEqual --threads=1 --no-interaction --min-msi=100 --logger-json="$RUNNER_TEMP/unfinal-timeout-check.json" --test-framework-extra-args="$test_args --order-by=random --random-order-seed=1 --cache-directory=$RUNNER_TEMP/unfinal-timeout-check --do-not-cache-result"
-          # shellcheck disable=SC2016
-          php -r '$report = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR); $output = $report["killed"][0]["processOutput"] ?? ""; if (!str_contains($output, "UnfinalTransformerTest::testTokenTransformPreservesOtherText") || !str_contains($output, "This test was aborted after 2 seconds")) { fwrite(STDERR, "Expected PHPUnit to stop the looping transformer test.\n"); exit(1); }' "$RUNNER_TEMP/unfinal-timeout-check.json"
+          php -r '$report = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR); $output = $report["killed"][0]["processOutput"] ?? ""; if (!str_contains($output, "UnfinalTransformerTest::testTokenTransformPreservesOtherText") || !str_contains($output, "Write position did not advance.")) { fwrite(STDERR, "Expected the transformer test to detect stalled write progress.\n"); exit(1); }' "$RUNNER_TEMP/unfinal-timeout-check.json"

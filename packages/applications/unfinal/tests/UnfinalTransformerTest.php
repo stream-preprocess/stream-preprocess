@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace StreamPreprocess\Unfinal;
+
+use PhpParser\Node\Stmt\Class_;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use StreamPreprocess\PhpParserBridge\AstDocument;
+use StreamPreprocess\PhpParserBridge\AstMiddleware;
+use StreamPreprocess\PhpParserBridge\AstTransformer;
+use StreamPreprocess\Pipeline\HandlerInterface;
+use StreamPreprocess\Pipeline\Pattern;
+use StreamPreprocess\Pipeline\Pipe;
+use StreamPreprocess\Pipeline\Priority;
+use StreamPreprocess\Pipeline\StreamRequest;
+use StreamPreprocess\Pipeline\StreamResponse;
+use StreamPreprocess\Unfinal\Internal\StreamWriter;
+use StreamPreprocess\Unfinal\Internal\UnfinalVisitor;
+use function fclose;
+use function file_get_contents;
+use function file_put_contents;
+use function fopen;
+use function fwrite;
+use function rewind;
+use function stream_get_contents;
+use function sys_get_temp_dir;
+use function tempnam;
+use function unlink;
+
+#[CoversClass(UnfinalTransformer::class)]
+#[CoversClass(UnfinalVisitor::class)]
+#[CoversClass(StreamWriter::class)]
+final class UnfinalTransformerTest extends TestCase
+{
+    use EnsuresClassesLoaded;
+
+    #[DataProvider('tokenCases')]
+    public function testTokenTransformPreservesOtherText(string $source, string $expected): void
+    {
+        $stream = fopen('php://temp', 'w+');
+        $this->assertNotFalse($stream);
+        fwrite($stream, $source);
+        rewind($stream);
+        try {
+            $original = StreamResponse::fromResource($stream)->withAttribute('marker', 'present');
+            $result = (new UnfinalTransformer())->transform($original);
+            try {
+                $this->assertSame($expected, stream_get_contents($result->getStream()));
+                $this->assertSame('present', $result->getAttribute('marker'));
+            } finally {
+                fclose($result->getStream());
+            }
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    /**
+     * @return iterable<string, list{string, string}>
+     */
+    public static function tokenCases(): iterable
+    {
+        yield 'class method and constant' => [
+            '<?php final class A { final public function f() {} final public const C = 1; }',
+            '<?php       class A {       public function f() {}       public const C = 1; }',
+        ];
+        yield 'comment between modifier and class' => ['<?php final /* keep */ class A {}', '<?php       /* keep */ class A {}'];
+        yield 'strings and comments' => ["<?php // final class A\n\$x = 'final';", "<?php // final class A\n\$x = 'final';"];
+        yield 'static method named final' => ['<?php A::final(); A::final;', '<?php A::final(); A::final;'];
+        yield 'static final method with closure argument' => ['<?php A::final(function() {});', '<?php A::final(function() {});'];
+        yield 'unfinished final keyword' => ['<?php final', '<?php final'];
+        yield 'method named final' => ['<?php class A { function final() {} }', '<?php class A { function final() {} }'];
+        yield 'unchanged mixed text' => ['hello final <?php echo "final"; ?> final', 'hello final <?php echo "final"; ?> final'];
+    }
+
+    public function testAstChangesAreSharedAndFlushedWithFormattingPreserved(): void
+    {
+        $stream = fopen('php://temp', 'w+');
+        $this->assertNotFalse($stream);
+        fwrite($stream, "<?php\n// keep\nfinal class Example {  final public function f() {} }\n");
+        rewind($stream);
+        $response = (new AstTransformer())->transform(StreamResponse::fromResource($stream)->withAttribute('marker', 'present'));
+        $document = $response->getAttribute(AstDocument::ATTRIBUTE);
+        $this->assertInstanceOf(AstDocument::class, $document);
+        $class = $document->nodes()[0];
+        $this->assertInstanceOf(Class_::class, $class);
+        $transformed = (new UnfinalTransformer())->transform($response);
+        $this->assertSame($response, $transformed);
+        $this->assertSame($class, $document->nodes()[0]);
+        $this->assertTrue($document->isDirty());
+        $handler = new class($transformed) implements HandlerInterface {
+            public function __construct(
+                private readonly StreamResponse $response,
+            ) {
+            }
+
+            public function handle(StreamRequest $request): StreamResponse
+            {
+                return $this->response;
+            }
+        };
+        $result = (new AstMiddleware())->process(new StreamRequest('test.php'), $handler);
+        $this->assertSame('present', $result->getAttribute('marker'));
+        $this->assertSame("<?php\n// keep\nclass Example {  public function f() {} }\n", stream_get_contents($result->getStream()));
+        fclose($result->getStream());
+        fclose($stream);
+    }
+
+    public function testAstWithoutFinalDoesNotBecomeDirty(): void
+    {
+        $stream = fopen('php://temp', 'w+');
+        $this->assertNotFalse($stream);
+        fwrite($stream, '<?php class Example { public function f() {} }');
+        rewind($stream);
+        $response = (new AstTransformer())->transform(StreamResponse::fromResource($stream));
+        $document = $response->getAttribute(AstDocument::ATTRIBUTE);
+        $this->assertInstanceOf(AstDocument::class, $document);
+        (new UnfinalTransformer())->transform($response);
+        $this->assertFalse($document->isDirty());
+        fclose($stream);
+    }
+
+    public function testPipelineComposesAstBridgeAndUnfinal(): void
+    {
+        $this->ensureClassesLoaded([UnfinalTransformer::class, UnfinalVisitor::class, StreamWriter::class]);
+        $path = tempnam(sys_get_temp_dir(), 'unfinal-');
+        $this->assertNotFalse($path);
+        $this->assertNotFalse(file_put_contents($path, '<?php final class Example {}'));
+        $pattern = Pattern::suffix($path);
+        try {
+            Pipe::middleware(new AstMiddleware(), pattern: $pattern);
+            Pipe::transform(new AstTransformer(), Priority::Macro, $pattern);
+            Pipe::transform(new UnfinalTransformer(), Priority::Final, $pattern);
+            $this->assertSame('<?php class Example {}', file_get_contents($path));
+        } finally {
+            Pipe::reset();
+            unlink($path);
+        }
+    }
+}

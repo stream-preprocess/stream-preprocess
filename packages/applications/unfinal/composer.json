@@ -1,0 +1,49 @@
+{
+    "name": "stream-preprocess/unfinal",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.3",
+        "stream-preprocess/pipeline": "@dev"
+    },
+    "repositories": [
+        {
+            "name": "php-parser-bridge",
+            "type": "path",
+            "url": "../../integrations/php-parser-bridge"
+        },
+        {
+            "type": "path",
+            "url": "../../core/pipeline",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "autoload": {
+        "psr-4": {
+            "StreamPreprocess\\Unfinal\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "bamarni/composer-bin-plugin": true
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "StreamPreprocess\\Unfinal\\": "tests/"
+        }
+    },
+    "extra": {
+        "bamarni-bin": {
+            "bin-links": true,
+            "forward-command": false
+        }
+    },
+    "require-dev": {
+        "bamarni/composer-bin-plugin": "^1.9",
+        "stream-preprocess/php-parser-bridge": "@dev"
+    }
+}
