@@ -50,6 +50,14 @@ Pass additional arguments after `--`, for example `composer infection -- --threa
 
 The unfinal Infection configuration fails if any mutation times out.
 
+To check that the root `require` contains the same constraint for every external package requirement, run from the repository root:
+
+```sh
+php tools/check-composer-dependencies.php
+```
+
+The check compares constraint strings exactly and excludes dependencies on the packages in this repository.
+
 ## Package repositories
 
 The subtree split workflow publishes the history of each package on pushes to the monorepo's `master` branch. It can also be run manually from `master`.

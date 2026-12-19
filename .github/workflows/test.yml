@@ -12,6 +12,34 @@ permissions:
   contents: read
 
 jobs:
+  composer:
+    name: Composer manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - uses: shivammathur/setup-php@2.41.0
+        with:
+          php-version: '8.6'
+          coverage: none
+          tools: composer
+      - name: Validate Composer manifests
+        run: |
+          composer validate --strict --no-check-publish
+          for manifest in packages/*/*/composer.json; do
+            composer validate --strict --no-check-publish "$manifest"
+          done
+          for manifest in vendor-bin/*/composer.json; do
+            composer validate --no-check-publish "$manifest"
+          done
+      - name: Check external dependency constraints
+        run: php tools/check-composer-dependencies.php
+      - name: Install PHPUnit
+        run: |
+          composer install --no-interaction --no-progress
+          composer bin phpunit install --no-interaction --no-progress
+      - name: Test dependency checker
+        run: vendor/bin/phpunit --no-configuration tools/tests
+
   phpunit:
     name: PHPUnit ${{ matrix.package }} PHP ${{ matrix.php }} (${{ matrix.dependencies }})
     runs-on: ubuntu-latest
