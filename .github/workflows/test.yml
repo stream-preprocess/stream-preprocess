@@ -34,22 +34,19 @@ jobs:
           tools: composer
       - name: Install highest dependencies
         if: matrix.dependencies == 'highest'
-        working-directory: ${{ matrix.package }}
         run: composer update --no-interaction --no-progress
       - name: Install lowest dependencies
         if: matrix.dependencies == 'lowest'
-        working-directory: ${{ matrix.package }}
         run: composer update --prefer-lowest --no-interaction --no-progress
       - name: Install PHPUnit
-        working-directory: ${{ matrix.package }}
         run: composer bin phpunit install --no-interaction --no-progress
       - name: Run tests
         working-directory: ${{ matrix.package }}
-        run: ./vendor/bin/phpunit
+        run: composer test
       - name: Run integration smoke test
         if: matrix.package != 'packages/core/pipeline'
         working-directory: ${{ matrix.package }}
-        run: php tests/smoke.php
+        run: composer smoke
 
   phpstan:
     name: PHPStan ${{ matrix.package }}
@@ -66,16 +63,14 @@ jobs:
           coverage: none
           tools: composer
       - name: Install dependencies
-        working-directory: ${{ matrix.package }}
         run: composer update --no-interaction --no-progress
       - name: Install PHPStan and PHPUnit
-        working-directory: ${{ matrix.package }}
         run: |
           composer bin tools install --no-interaction --no-progress
           composer bin phpunit install --no-interaction --no-progress
       - name: Run PHPStan
         working-directory: ${{ matrix.package }}
-        run: ./vendor/bin/phpstan
+        run: composer phpstan
 
   ecs:
     name: EasyCS ${{ matrix.package }}
@@ -92,14 +87,12 @@ jobs:
           coverage: none
           tools: composer
       - name: Install dependencies
-        working-directory: ${{ matrix.package }}
         run: composer update --no-interaction --no-progress
       - name: Install EasyCS
-        working-directory: ${{ matrix.package }}
         run: composer bin tools install --no-interaction --no-progress
       - name: Run EasyCS
         working-directory: ${{ matrix.package }}
-        run: ./vendor/bin/ecs check
+        run: composer ecs
 
   infection:
     name: Infection ${{ matrix.package }}
@@ -116,22 +109,20 @@ jobs:
           coverage: pcov
           tools: composer
       - name: Install dependencies
-        working-directory: ${{ matrix.package }}
         run: composer update --no-interaction --no-progress
       - name: Install Infection, PHPUnit and PHPStan
-        working-directory: ${{ matrix.package }}
         run: |
           composer bin infection install --no-interaction --no-progress
           composer bin phpunit install --no-interaction --no-progress
           composer bin tools install --no-interaction --no-progress
       - name: Run Infection
         working-directory: ${{ matrix.package }}
-        run: ./vendor/bin/infection --threads=max
+        run: composer infection
       - name: Verify unfinal write progress guard with an alternate test order
         if: matrix.package == 'packages/applications/unfinal'
         working-directory: ${{ matrix.package }}
         run: |
-          ./vendor/bin/infection src/Internal/StreamWriter.php --mutators=PlusEqual --threads=1 --no-interaction --min-msi=100 --logger-json="$RUNNER_TEMP/unfinal-timeout-check.json" --test-framework-extra-args="--order-by=random --random-order-seed=1 --cache-directory=$RUNNER_TEMP/unfinal-timeout-check --do-not-cache-result"
+          ../../../vendor/bin/infection src/Internal/StreamWriter.php --mutators=PlusEqual --threads=1 --no-interaction --min-msi=100 --logger-json="$RUNNER_TEMP/unfinal-timeout-check.json" --test-framework-extra-args="--order-by=random --random-order-seed=1 --cache-directory=$RUNNER_TEMP/unfinal-timeout-check --do-not-cache-result"
           # The PHP expression uses PHP variables, not shell variables.
           # shellcheck disable=SC2016
           php -r '$report = json_decode(file_get_contents($argv[1]), true, flags: JSON_THROW_ON_ERROR); $output = $report["killed"][0]["processOutput"] ?? ""; if (!str_contains($output, "UnfinalTransformerTest::testTokenTransformPreservesOtherText") || !str_contains($output, "Write position did not advance.")) { fwrite(STDERR, "Expected the transformer test to detect stalled write progress.\n"); exit(1); }' "$RUNNER_TEMP/unfinal-timeout-check.json"

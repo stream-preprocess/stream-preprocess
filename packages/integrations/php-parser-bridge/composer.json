@@ -7,24 +7,9 @@
         "stream-preprocess/pipeline": "@dev",
         "nikic/php-parser": "^5.0"
     },
-    "repositories": [
-        {
-            "type": "path",
-            "url": "../../core/pipeline",
-            "options": {
-                "symlink": true
-            }
-        }
-    ],
     "autoload": {
         "psr-4": {
             "StreamPreprocess\\PhpParserBridge\\": "src/"
-        }
-    },
-    "config": {
-        "sort-packages": true,
-        "allow-plugins": {
-            "bamarni/composer-bin-plugin": true
         }
     },
     "autoload-dev": {
@@ -32,13 +17,24 @@
             "StreamPreprocess\\PhpParserBridge\\": "tests/"
         }
     },
-    "require-dev": {
-        "bamarni/composer-bin-plugin": "^1.9"
+    "config": {
+        "sort-packages": true
     },
-    "extra": {
-        "bamarni-bin": {
-            "bin-links": true,
-            "forward-command": false
-        }
+    "scripts": {
+        "setup": [
+            "@composer --working-dir=../../.. install",
+            "@composer --working-dir=../../.. bin all install"
+        ],
+        "test": "../../../vendor/bin/phpunit",
+        "phpstan": "../../../vendor/bin/phpstan analyse",
+        "ecs": "../../../vendor/bin/ecs check",
+        "infection": "../../../vendor/bin/infection --threads=max",
+        "smoke": "@php tests/smoke.php",
+        "check": [
+            "@test",
+            "@phpstan",
+            "@ecs",
+            "@smoke"
+        ]
     }
 }

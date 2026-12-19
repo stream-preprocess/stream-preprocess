@@ -4,49 +4,8 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b420bdb20a5f7092067c44c88d567def",
-    "packages": [
-        {
-            "name": "stream-preprocess/pipeline",
-            "version": "dev-master",
-            "dist": {
-                "type": "path",
-                "url": "../../core/pipeline",
-                "reference": "bbcfbcdfbc78fcfd79a5ce2990e05cbc005835bf"
-            },
-            "require": {
-                "php": "^8.3"
-            },
-            "require-dev": {
-                "bamarni/composer-bin-plugin": "^1.9"
-            },
-            "type": "library",
-            "extra": {
-                "bamarni-bin": {
-                    "bin-links": true,
-                    "forward-command": false
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "StreamPreprocess\\Pipeline\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "StreamPreprocess\\Pipeline\\": "tests/"
-                }
-            },
-            "license": [
-                "MIT"
-            ],
-            "description": "A composable stream preprocessing pipeline for PHP",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
-        }
-    ],
+    "content-hash": "3a34c0df1c895c06c75e1c58cfdf9899",
+    "packages": [],
     "packages-dev": [
         {
             "name": "bamarni/composer-bin-plugin",
@@ -169,24 +128,15 @@
             "version": "dev-master",
             "dist": {
                 "type": "path",
-                "url": "../../integrations/php-parser-bridge",
-                "reference": "22c3abe5b3dd5416fd65bbbebb96ed512409b55f"
+                "url": "packages/integrations/php-parser-bridge",
+                "reference": "3ecfd596684c28c68d609bd43878f23819d51899"
             },
             "require": {
                 "nikic/php-parser": "^5.0",
                 "php": "^8.3",
                 "stream-preprocess/pipeline": "@dev"
             },
-            "require-dev": {
-                "bamarni/composer-bin-plugin": "^1.9"
-            },
             "type": "library",
-            "extra": {
-                "bamarni-bin": {
-                    "bin-links": true,
-                    "forward-command": false
-                }
-            },
             "autoload": {
                 "psr-4": {
                     "StreamPreprocess\\PhpParserBridge\\": "src/"
@@ -197,10 +147,150 @@
                     "StreamPreprocess\\PhpParserBridge\\": "tests/"
                 }
             },
+            "scripts": {
+                "setup": [
+                    "@composer --working-dir=../../.. install",
+                    "@composer --working-dir=../../.. bin all install"
+                ],
+                "test": [
+                    "../../../vendor/bin/phpunit"
+                ],
+                "phpstan": [
+                    "../../../vendor/bin/phpstan analyse"
+                ],
+                "ecs": [
+                    "../../../vendor/bin/ecs check"
+                ],
+                "infection": [
+                    "../../../vendor/bin/infection --threads=max"
+                ],
+                "smoke": [
+                    "@php tests/smoke.php"
+                ],
+                "check": [
+                    "@test",
+                    "@phpstan",
+                    "@ecs",
+                    "@smoke"
+                ]
+            },
             "license": [
                 "MIT"
             ],
             "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "stream-preprocess/pipeline",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "packages/core/pipeline",
+                "reference": "561ff18cf4cc00e6dc1b9cb841bc8ddc056d5315"
+            },
+            "require": {
+                "php": "^8.3"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "StreamPreprocess\\Pipeline\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "StreamPreprocess\\Pipeline\\": "tests/"
+                }
+            },
+            "scripts": {
+                "setup": [
+                    "@composer --working-dir=../../.. install",
+                    "@composer --working-dir=../../.. bin all install"
+                ],
+                "test": [
+                    "../../../vendor/bin/phpunit"
+                ],
+                "phpstan": [
+                    "../../../vendor/bin/phpstan analyse"
+                ],
+                "ecs": [
+                    "../../../vendor/bin/ecs check"
+                ],
+                "infection": [
+                    "../../../vendor/bin/infection --threads=max"
+                ],
+                "check": [
+                    "@test",
+                    "@phpstan",
+                    "@ecs"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "description": "A composable stream preprocessing pipeline for PHP",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
+        },
+        {
+            "name": "stream-preprocess/unfinal",
+            "version": "dev-master",
+            "dist": {
+                "type": "path",
+                "url": "packages/applications/unfinal",
+                "reference": "29b5bc581c1dbc824ba0580fcfa47a86a74d867f"
+            },
+            "require": {
+                "php": "^8.3",
+                "stream-preprocess/pipeline": "@dev"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "StreamPreprocess\\Unfinal\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "StreamPreprocess\\Unfinal\\": "tests/"
+                }
+            },
+            "scripts": {
+                "setup": [
+                    "@composer --working-dir=../../.. install",
+                    "@composer --working-dir=../../.. bin all install"
+                ],
+                "test": [
+                    "../../../vendor/bin/phpunit"
+                ],
+                "phpstan": [
+                    "../../../vendor/bin/phpstan analyse"
+                ],
+                "ecs": [
+                    "../../../vendor/bin/ecs check"
+                ],
+                "infection": [
+                    "../../../vendor/bin/infection --threads=max"
+                ],
+                "smoke": [
+                    "@php tests/smoke.php"
+                ],
+                "check": [
+                    "@test",
+                    "@phpstan",
+                    "@ecs",
+                    "@smoke"
+                ]
+            },
+            "license": [
+                "MIT"
+            ],
+            "transport-options": {
+                "symlink": true,
                 "relative": true
             }
         }
@@ -209,7 +299,8 @@
     "minimum-stability": "stable",
     "stability-flags": {
         "stream-preprocess/php-parser-bridge": 20,
-        "stream-preprocess/pipeline": 20
+        "stream-preprocess/pipeline": 20,
+        "stream-preprocess/unfinal": 20
     },
     "prefer-stable": false,
     "prefer-lowest": false,

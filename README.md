@@ -8,7 +8,7 @@ A collection of composable PHP stream preprocessing packages.
 | [php-parser-bridge](packages/integrations/php-parser-bridge/) | Shared PHP AST integration for the pipeline. |
 | [unfinal](packages/applications/unfinal/) | Transformer that removes PHP `final` modifiers. |
 
-Each package has its own Composer metadata, documentation, and development tools.
+Each package has its own Composer metadata and documentation. Development tools are shared at the monorepo root.
 
 `applications` contains packages that apply the pipeline to specific tasks; it does not imply that they are standalone executables.
 

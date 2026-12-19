@@ -4,42 +4,48 @@
 
 Use PHP 8.3 or later and Composer. CI tests PHP 8.3 through 8.6 with both the highest and lowest supported dependencies; the other checks use PHP 8.6. Infection also requires a code coverage driver such as PCOV or Xdebug.
 
-Each package has its own Composer dependencies and development tools. Run the commands below from the directory of the package you are working on:
-
-- `packages/core/pipeline`
-- `packages/integrations/php-parser-bridge`
-- `packages/applications/unfinal`
-
-Install the package dependencies and the tools managed by Composer bin plugin:
+Install the package dependencies and the tools managed by Composer bin plugin from the repository root:
 
 ```sh
 composer install
 composer bin all install
 ```
 
-The integration and application packages currently resolve their dependencies on other packages through Composer path repositories in this monorepo. The php-parser-bridge integration requires the local pipeline package; unfinal requires the local pipeline and, for development, the local php-parser-bridge integration. Keep those directories available when installing dependencies.
+The root Composer project uses local path repositories for the three packages. The development tools and their dependencies are shared by all packages.
+Each package declares its own test autoloading; the root repeats those mappings because Composer only uses `autoload-dev` from the root project.
+
+Run package-specific checks from the directory of the package you are working on:
+
+- `packages/core/pipeline`
+- `packages/integrations/php-parser-bridge`
+- `packages/applications/unfinal`
+
+Alternatively, run `composer setup` from any of these directories to install the shared dependencies and tools at the repository root.
 
 ## Checks
 
 Run the tests, static analysis, and style checks from the package directory:
 
 ```sh
-vendor/bin/phpunit
-vendor/bin/phpstan analyse
-vendor/bin/ecs check
+composer check
 ```
 
-The php-parser-bridge and unfinal packages also have an integration smoke test:
+This also runs the integration smoke test for php-parser-bridge and unfinal. To run checks individually:
 
 ```sh
-php tests/smoke.php
+composer test
+composer phpstan
+composer ecs
+composer smoke # php-parser-bridge and unfinal
 ```
 
 To run mutation testing with a coverage driver enabled:
 
 ```sh
-vendor/bin/infection --threads=max
+composer infection
 ```
+
+Pass additional arguments after `--`, for example `composer infection -- --threads=1`.
 
 The unfinal Infection configuration fails if any mutation times out.
 
