@@ -1,6 +1,7 @@
 {
     "name": "stream-preprocess/unfinal",
     "type": "library",
+    "description": "A stream preprocessing transformer that removes PHP final modifiers",
     "license": "MIT",
     "support": {
         "issues": "https://github.com/stream-preprocess/stream-preprocess/issues"

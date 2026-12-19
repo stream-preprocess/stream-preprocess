@@ -1,6 +1,7 @@
 {
     "name": "stream-preprocess/php-parser-bridge",
     "type": "library",
+    "description": "A shared PHP AST integration for the stream preprocessing pipeline",
     "license": "MIT",
     "support": {
         "issues": "https://github.com/stream-preprocess/stream-preprocess/issues"
