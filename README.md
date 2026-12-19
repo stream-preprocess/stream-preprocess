@@ -5,7 +5,13 @@ A collection of composable PHP stream preprocessing packages.
 | Package | Description |
 | --- | --- |
 | [pipeline](packages/core/pipeline/) | Core file access and preprocessing pipeline. |
-| [php-parser](packages/integrations/php-parser/) | Shared PHP AST integration for the pipeline. |
+| [php-parser-bridge](packages/integrations/php-parser-bridge/) | Shared PHP AST integration for the pipeline. |
 | [unfinal](packages/applications/unfinal/) | Transformer that removes PHP `final` modifiers. |
 
 Each package has its own Composer metadata, documentation, and development tools.
+
+`applications` contains packages that apply the pipeline to specific tasks; it does not imply that they are standalone executables.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and development instructions.
