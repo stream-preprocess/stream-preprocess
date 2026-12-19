@@ -6,13 +6,7 @@ A shared, lazily parsed PHP AST for `stream-preprocess/pipeline`, backed by niki
 
 Requires PHP 8.3 or later.
 
-The package is available on Packagist. Until the first stable releases are tagged, install the development branches explicitly:
-
-```sh
-composer require stream-preprocess/pipeline:dev-master stream-preprocess/php-parser-bridge:dev-master
-```
-
-After the first stable release, install a released version with:
+Install the package with Composer:
 
 ```sh
 composer require stream-preprocess/php-parser-bridge
