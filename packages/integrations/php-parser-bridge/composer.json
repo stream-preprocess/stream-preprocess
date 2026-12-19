@@ -1,0 +1,44 @@
+{
+    "name": "stream-preprocess/php-parser-bridge",
+    "type": "library",
+    "license": "MIT",
+    "require": {
+        "php": "^8.3",
+        "stream-preprocess/pipeline": "@dev",
+        "nikic/php-parser": "^5.0"
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../core/pipeline",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "autoload": {
+        "psr-4": {
+            "StreamPreprocess\\PhpParserBridge\\": "src/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "bamarni/composer-bin-plugin": true
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "StreamPreprocess\\PhpParserBridge\\": "tests/"
+        }
+    },
+    "require-dev": {
+        "bamarni/composer-bin-plugin": "^1.9"
+    },
+    "extra": {
+        "bamarni-bin": {
+            "bin-links": true,
+            "forward-command": false
+        }
+    }
+}
