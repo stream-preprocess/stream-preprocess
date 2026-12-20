@@ -1,0 +1,48 @@
+{
+    "name": "stream-preprocess/power-assert",
+    "type": "library",
+    "description": "Power Assert macro and PHPUnit extension powered by stream-preprocess/pipeline",
+    "license": "MIT",
+    "support": {
+        "issues": "https://github.com/stream-preprocess/stream-preprocess/issues"
+    },
+    "require": {
+        "php": "^8.3",
+        "nikic/php-parser": "^5.0",
+        "stream-preprocess/php-parser-bridge": "^0.0.1",
+        "stream-preprocess/pipeline": "^0.0.1"
+    },
+    "suggest": {
+        "phpunit/phpunit": "Required to use PowerAssertTrait and PowerAssertExtension with PHPUnit (^11.0 || ^12.0)"
+    },
+    "autoload": {
+        "psr-4": {
+            "StreamPreprocess\\PowerAssert\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "StreamPreprocess\\PowerAssert\\": "tests/"
+        }
+    },
+    "scripts": {
+        "setup": [
+            "@composer --working-dir=../../.. install",
+            "@composer --working-dir=../../.. bin all install"
+        ],
+        "test": "../../../vendor/bin/phpunit",
+        "phpstan": "../../../vendor/bin/phpstan analyse",
+        "ecs": "../../../vendor/bin/ecs check",
+        "infection": "../../../vendor/bin/infection --threads=max",
+        "smoke": "@php tests/smoke.php",
+        "check": [
+            "@test",
+            "@phpstan",
+            "@ecs",
+            "@smoke"
+        ]
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
