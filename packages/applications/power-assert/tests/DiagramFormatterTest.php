@@ -24,7 +24,7 @@ final class DiagramFormatterTest extends TestCase
                 'foo' => 'hello',
                 'bar' => $bar,
                 DiagramFormatter::RESULT_VARIABLE => [
-                    "\x00bar->buz\x000" => 'world',
+                    0 => 'world',
                 ],
             ],
             [
@@ -48,7 +48,7 @@ final class DiagramFormatterTest extends TestCase
                     [
                         'column' => 15,
                         'kind' => 'expr',
-                        'key' => "\x00bar->buz\x000",
+                        'key' => 0,
                     ],
                 ],
             ],
@@ -86,10 +86,10 @@ final class DiagramFormatterTest extends TestCase
         $fallback = DiagramFormatter::format(false, 'ctx', [
             'foo' => 'hello',
             DiagramFormatter::RESULT_VARIABLE => [
-                "\x00bar->buz\x000" => 'world',
+                0 => 'world',
             ],
         ]);
         $this->assertStringContainsString('$foo => "hello"', $fallback);
-        $this->assertStringContainsString('bar->buz0 => "world"', $fallback);
+        $this->assertStringContainsString('[0] => "world"', $fallback);
     }
 }

@@ -65,7 +65,7 @@ PHP;
         $transformed = $this->transformSource($source);
 
         $this->assertStringContainsString(
-            '$this->assert($foo === ${"\x00result"}["\x00bar->buz\x000"] = $bar->buz, \'message\', compact(\'foo\', \'bar\', "\x00result"),',
+            '$this->assert($foo === ${"\x00result"}[0] = $bar->buz, \'message\', compact(\'foo\', \'bar\', "\x00result"),',
             $transformed,
         );
     }

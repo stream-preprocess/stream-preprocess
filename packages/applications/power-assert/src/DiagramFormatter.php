@@ -17,7 +17,6 @@ use function is_string;
 use function json_encode;
 use function rtrim;
 use function str_repeat;
-use function str_replace;
 use function strlen;
 use function substr;
 use function usort;
@@ -27,7 +26,7 @@ use const JSON_UNESCAPED_UNICODE;
 /**
  * Formats power-assert failure diagrams in the style of power-assert-js.
  *
- * @phpstan-type capture_entry = array{column: int, kind: 'var'|'expr'|'root', key: string}
+ * @phpstan-type capture_entry = array{column: int, kind: 'var'|'expr'|'root', key: int|string}
  * @phpstan-type assert_metadata = array{expression: string, captures: list<capture_entry>}
  */
 final readonly class DiagramFormatter
@@ -62,7 +61,7 @@ final readonly class DiagramFormatter
             foreach ($captured as $key => $value) {
                 if ($key === self::RESULT_VARIABLE && is_array($value)) {
                     foreach ($value as $exprKey => $exprValue) {
-                        $lines[] = '  ' . self::cleanResultKey((string)$exprKey) . ' => ' . self::formatValue($exprValue);
+                        $lines[] = '  [' . $exprKey . '] => ' . self::formatValue($exprValue);
                     }
                 } else {
                     $lines[] = '  $' . $key . ' => ' . self::formatValue($value);
@@ -246,10 +245,5 @@ final readonly class DiagramFormatter
         }
 
         return rtrim($buffer);
-    }
-
-    private static function cleanResultKey(string $key): string
-    {
-        return str_replace("\0", '', $key);
     }
 }

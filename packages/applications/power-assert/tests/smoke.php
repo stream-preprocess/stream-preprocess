@@ -52,7 +52,7 @@ $transformed = stream_get_contents($out);
 fclose($out);
 fclose($stream);
 
-if ($transformed === false || !str_contains($transformed, '${"\x00result"}["\x00bar->buz\x000"] = $bar->buz')) {
+if ($transformed === false || !str_contains($transformed, '${"\x00result"}[0] = $bar->buz')) {
     throw new RuntimeException('PowerAssert smoke transformation failed: ' . (string)$transformed);
 }
 

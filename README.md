@@ -7,6 +7,7 @@ A collection of composable PHP stream preprocessing packages.
 | [pipeline](packages/core/pipeline/) | Core file access and preprocessing pipeline. |
 | [php-parser-bridge](packages/integrations/php-parser-bridge/) | Shared PHP AST integration for the pipeline. |
 | [unfinal](packages/applications/unfinal/) | Transformer that removes PHP `final` modifiers. |
+| [power-assert](packages/applications/power-assert/) | Power Assert macro and PHPUnit extension using the shared AST. |
 
 Each package has its own Composer metadata and documentation. Development tools are shared at the monorepo root.
 

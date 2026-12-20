@@ -4,7 +4,7 @@ A minimal Power Assert macro and PHPUnit extension powered by `stream-preprocess
 
 ## Overview
 
-Use `PowerAssertTrait` in your PHPUnit `TestCase` to call `$this->assert($expr, 'message')`:
+Use `PowerAssertTrait` in your PHPUnit `TestCase` to write plain expressions with `$this->assert($expr, 'message')`:
 
 ```php
 use PHPUnit\Framework\TestCase;
@@ -24,18 +24,18 @@ final class ExampleTest extends TestCase
 }
 ```
 
-When preprocessed by `PowerAssertTransformer`, the call is expanded into inline sub-expression captures and `compact()`:
+When preprocessed by `PowerAssertTransformer` (using the shared `AstDocument` from `stream-preprocess/php-parser-bridge`), the call is expanded into inline sub-expression captures stored in an isolated NUL-prefixed bucket variable (`${"\x00result"}`) with integer capture indices, passed alongside `compact()` and expression metadata:
 
 ```php
 $this->assert(
-    $foo === (${"\0result"}["\0bar->buz\00"] = $bar->buz),
+    $foo === ${"\x00result"}[0] = $bar->buz,
     'message',
-    compact('foo', 'bar', "\0result"),
-    [/* expression & column metadata */],
+    compact('foo', 'bar', "\x00result"),
+    [/* expression text & column/key capture map */],
 );
 ```
 
-On failure, PHPUnit displays a power-assert diagram:
+On failure, PHPUnit displays a `power-assert-js`-style diagram:
 
 ```text
 message
@@ -50,6 +50,13 @@ assert($foo === $bar->buz)
 
 Without preprocessing, `PowerAssertTrait::assert()` still works as a plain truthy PHPUnit assertion (`power-assert - power = assert`).
 
+## Supported Expressions & Semantics
+
+- **Captured expressions**: simple local variables (via `compact()`), property fetches (`->`, `?->`), method calls (`->`, `?->`), static calls (`::`), function calls, array index accesses (`$a[$i]`), binary operators, and boolean negation (`!`).
+- **Short-circuit preservation**: short-circuit operators (`&&`, `||`, `and`, `or`, `??`) keep their native PHP evaluation order. Unevaluated sub-expressions are never executed and are omitted from the failure diagram; when a short-circuit branch contains captured sub-expressions, `${"\x00result"}` is initialized to `[]` beforehand to avoid undefined-variable warnings from `compact()`.
+- **Idempotency**: calls with more than two arguments (already expanded) and calls on receivers other than `$this` are left untouched.
+- **Standalone / fallback**: if `PowerAssertTransformer` runs without an attached `AstDocument`, it leaves the response unchanged.
+
 ## PHPUnit Extension Setup
 
 Register `PowerAssertExtension` in `phpunit.xml`:
@@ -62,7 +69,11 @@ Register `PowerAssertExtension` in `phpunit.xml`:
 </extensions>
 ```
 
+Without the `suffix` parameter, `Pattern::ext('php')` is used.
+
 ## Standalone Pipeline Usage
+
+`PowerAssertTransformer` is runner-agnostic and works with `Pipe`, `BuildRunner`, and `AutoloaderRunner`:
 
 ```php
 use StreamPreprocess\PhpParserBridge\AstBridge;
@@ -74,6 +85,15 @@ use StreamPreprocess\PowerAssert\PowerAssertTransformer;
 $pipeline = AstBridge::register(new Pipeline());
 $pipeline->transform(new PowerAssertTransformer(), Priority::Instrument, Pattern::ext('php'));
 ```
+
+## Documentation
+
+- [Shared AST Contract](https://github.com/stream-preprocess/stream-preprocess/blob/master/packages/integrations/php-parser-bridge/docs/contract.md) — shared `AstDocument` and `AstBridge` protocol.
+- [Architecture](https://github.com/stream-preprocess/stream-preprocess/blob/master/docs/architecture.md) — monorepo package relationships.
+
+## Support
+
+Report bugs and request features in the [monorepo issue tracker](https://github.com/stream-preprocess/stream-preprocess/issues). For security vulnerabilities, see the [security policy](https://github.com/stream-preprocess/.github/blob/master/SECURITY.md).
 
 ## License
 

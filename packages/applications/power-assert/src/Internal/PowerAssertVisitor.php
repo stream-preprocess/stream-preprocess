@@ -18,8 +18,8 @@ use PhpParser\PrettyPrinter\Standard;
 use StreamPreprocess\PowerAssert\DiagramFormatter;
 use function count;
 use function in_array;
+use function is_int;
 use function is_string;
-use function ltrim;
 use function strpos;
 
 /**
@@ -78,7 +78,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
         /** @var list<string> $varNames */
         $varNames = [];
-        /** @var list<array{column: int, kind: 'var'|'expr'|'root', key: string}> $captures */
+        /** @var list<array{column: int, kind: 'var'|'expr'|'root', key: int|string}> $captures */
         $captures = [];
         $hasResultBucket = false;
         $hasShortCircuit = false;
@@ -131,7 +131,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
     /**
      * @param list<string> $varNames
-     * @param list<array{column: int, kind: 'var'|'expr'|'root', key: string}> $captures
+     * @param list<array{column: int, kind: 'var'|'expr'|'root', key: int|string}> $captures
      */
     private function instrument(
         Expr $expr,
@@ -203,7 +203,6 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
             return $this->wrapSubExpression(
                 $rebuilt,
-                $expr,
                 $operatorColumn,
                 $inShortCircuitBranch,
                 $captures,
@@ -229,7 +228,6 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
             return $this->wrapOrRoot(
                 $rebuilt,
-                $expr,
                 $column,
                 $isRoot,
                 $inShortCircuitBranch,
@@ -258,7 +256,6 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
             return $this->wrapOrRoot(
                 $rebuilt,
-                $expr,
                 $column,
                 $isRoot,
                 $inShortCircuitBranch,
@@ -275,7 +272,6 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
             return $this->wrapOrRoot(
                 $rebuilt,
-                $expr,
                 $this->columnOf($expr),
                 $isRoot,
                 $inShortCircuitBranch,
@@ -293,7 +289,6 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
             return $this->wrapOrRoot(
                 $rebuilt,
-                $expr,
                 $column,
                 $isRoot,
                 $inShortCircuitBranch,
@@ -334,7 +329,6 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
             return $this->wrapOrRoot(
                 $rebuilt,
-                $expr,
                 $column,
                 $isRoot,
                 $inShortCircuitBranch,
@@ -360,7 +354,6 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
             return $this->wrapOrRoot(
                 $rebuilt,
-                $expr,
                 $this->columnOf($expr),
                 $isRoot,
                 $inShortCircuitBranch,
@@ -377,7 +370,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
      * @template T of Node
      * @param array<T> $args
      * @param list<string> $varNames
-     * @param list<array{column: int, kind: 'var'|'expr'|'root', key: string}> $captures
+     * @param list<array{column: int, kind: 'var'|'expr'|'root', key: int|string}> $captures
      * @return array<T>
      */
     private function instrumentArgs(
@@ -413,11 +406,10 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
     }
 
     /**
-     * @param list<array{column: int, kind: 'var'|'expr'|'root', key: string}> $captures
+     * @param list<array{column: int, kind: 'var'|'expr'|'root', key: int|string}> $captures
      */
     private function wrapOrRoot(
         Expr $rebuilt,
-        Expr $original,
         int $column,
         bool $isRoot,
         bool $inShortCircuitBranch,
@@ -437,7 +429,6 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
         return $this->wrapSubExpression(
             $rebuilt,
-            $original,
             $column,
             $inShortCircuitBranch,
             $captures,
@@ -447,20 +438,18 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
     }
 
     /**
-     * @param list<array{column: int, kind: 'var'|'expr'|'root', key: string}> $captures
+     * @param list<array{column: int, kind: 'var'|'expr'|'root', key: int|string}> $captures
      * @param-out true $hasResultBucket
      */
     private function wrapSubExpression(
         Expr $rebuilt,
-        Expr $original,
         int $column,
         bool $inShortCircuitBranch,
         array &$captures,
         bool &$hasResultBucket,
         bool &$hasShortCircuit,
     ): Expr {
-        $label = ltrim($this->printer->prettyPrintExpr($original), '$');
-        $key = "\0" . $label . "\0" . $this->captureCounter++;
+        $key = $this->captureCounter++;
         $hasResultBucket = true;
         if ($inShortCircuitBranch) {
             $hasShortCircuit = true;
@@ -475,7 +464,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
         return new Expr\Assign(
             new Expr\ArrayDimFetch(
                 $this->resultVariableNode(),
-                $this->doubleQuotedString($key),
+                new Scalar\Int_($key),
             ),
             $rebuilt,
         );
@@ -528,7 +517,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
     }
 
     /**
-     * @param list<array{column: int, kind: 'var'|'expr'|'root', key: string}> $captures
+     * @param list<array{column: int, kind: 'var'|'expr'|'root', key: int|string}> $captures
      */
     private function buildMetadataAst(string $expressionText, array $captures): Expr\Array_
     {
@@ -538,7 +527,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
                 new ArrayItem(new Scalar\Int_($capture['column']), new Scalar\String_('column')),
                 new ArrayItem(new Scalar\String_($capture['kind']), new Scalar\String_('kind')),
                 new ArrayItem(
-                    $capture['kind'] === 'expr' ? $this->doubleQuotedString($capture['key']) : new Scalar\String_($capture['key']),
+                    is_int($capture['key']) ? new Scalar\Int_($capture['key']) : new Scalar\String_($capture['key']),
                     new Scalar\String_('key'),
                 ),
             ]));
