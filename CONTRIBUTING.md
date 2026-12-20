@@ -65,6 +65,18 @@ php tools/check-composer-dependencies.php
 
 The check compares constraint strings exactly and excludes dependencies on the packages in this repository.
 
+## AI-Assisted Contributions
+
+Using AI-assisted development tools and coding agents (such as Claude, ChatGPT, GitHub Copilot, and similar tools) is permitted when contributing to this project.
+
+However, contributors must understand the code they submit and take full responsibility for it, regardless of whether it was written manually or generated with AI assistance.
+
+All contributions must meet the project's existing standards for code quality, correctness, maintainability, testing, and documentation.
+
+**Pull requests containing commits that list AI tools as co-authors (for example, via `Co-authored-by:` trailers) cannot be merged.** AI tools must not be listed as co-authors in Git commit messages or pull request attribution. The human contributor submitting the changes must take responsibility for the contribution and its implementation.
+
+Maintainers reserve the right to request clarification, additional tests, or revisions when a contributor cannot adequately explain or justify their implementation.
+
 ## Package repositories
 
 The subtree split workflow publishes the history of each package on pushes to the monorepo's `master` branch. It can also be run manually from `master`.
