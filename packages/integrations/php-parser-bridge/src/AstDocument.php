@@ -88,8 +88,9 @@ final class AstDocument
      * the top-level statement list with the traversal result.
      *
      * Automatically marks the document dirty when any visitor signals a structural
-     * mutation (such as returning a replacement node, a node list, or
-     * {@see NodeTraverser::REMOVE_NODE}, including inside nested namespaces or blocks).
+     * mutation (such as returning a different replacement node, a node list,
+     * {@see NodeVisitor::REMOVE_NODE}, or {@see NodeVisitor::REPLACE_WITH_NULL},
+     * including inside nested namespaces or blocks).
      * Visitors that mutate node properties in place must still call {@see markDirty()}.
      */
     public function traverse(NodeVisitor ...$visitors): void
@@ -120,7 +121,7 @@ final class AstDocument
                 public function enterNode(Node $node): int|Node|array|null
                 {
                     $result = $this->inner->enterNode($node);
-                    if ($result instanceof Node || is_array($result) || $result === NodeTraverser::REMOVE_NODE) {
+                    if (($result instanceof Node && $result !== $node) || is_array($result) || $result === NodeVisitor::REMOVE_NODE || $result === NodeVisitor::REPLACE_WITH_NULL) {
                         $this->document->markDirty();
                     }
 
@@ -130,7 +131,7 @@ final class AstDocument
                 public function leaveNode(Node $node): int|Node|array|null
                 {
                     $result = $this->inner->leaveNode($node);
-                    if ($result instanceof Node || is_array($result) || $result === NodeTraverser::REMOVE_NODE) {
+                    if (($result instanceof Node && $result !== $node) || is_array($result) || $result === NodeVisitor::REMOVE_NODE || $result === NodeVisitor::REPLACE_WITH_NULL) {
                         $this->document->markDirty();
                     }
 

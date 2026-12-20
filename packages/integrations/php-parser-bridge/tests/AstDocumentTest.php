@@ -7,11 +7,12 @@ namespace StreamPreprocess\PhpParserBridge;
 use LogicException;
 use PhpParser\Error;
 use PhpParser\Node;
+use PhpParser\Node\Identifier;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\InlineHTML;
 use PhpParser\Node\Stmt\Nop;
-use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor;
 use PhpParser\NodeVisitorAbstract;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
@@ -138,7 +139,7 @@ final class AstDocumentTest extends TestCase
             public function leaveNode(Node $node): ?int
             {
                 if ($node instanceof Class_ && $node->name?->toString() === 'First') {
-                    return NodeTraverser::REMOVE_NODE;
+                    return NodeVisitor::REMOVE_NODE;
                 }
 
                 return null;
@@ -147,6 +148,21 @@ final class AstDocumentTest extends TestCase
         $this->assertTrue($document->isDirty());
         $rendered = $document->render();
         $this->assertSame("<?php\nnamespace Foo;\nclass Second {}\n", $rendered);
+
+        // NodeVisitor::REPLACE_WITH_NULL marks dirty automatically.
+        $typed = new AstDocument(static fn (): string => "<?php\nfunction f(): int { return 1; }\n");
+        $typed->traverse(new class() extends NodeVisitorAbstract {
+            public function leaveNode(Node $node): ?int
+            {
+                if ($node instanceof Identifier && $node->toString() === 'int') {
+                    return NodeVisitor::REPLACE_WITH_NULL;
+                }
+
+                return null;
+            }
+        });
+        $this->assertTrue($typed->isDirty());
+        $this->assertSame("<?php\nfunction f() { return 1; }\n", $typed->render());
 
         // Replacement with a node inside a Namespace_ also marks dirty.
         $document->markClean();
