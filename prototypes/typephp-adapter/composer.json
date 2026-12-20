@@ -1,0 +1,79 @@
+{
+    "name": "stream-preprocess/typephp-adapter-prototype",
+    "description": "Prototype adapter connecting typephp/typephp to stream-preprocess/pipeline",
+    "type": "library",
+    "license": "MIT",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../packages/core/pipeline",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "stream-preprocess/pipeline": "0.0.1"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../packages/integrations/php-parser-bridge",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "stream-preprocess/php-parser-bridge": "0.0.1"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../packages/applications/power-assert",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "stream-preprocess/power-assert": "0.0.1"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../packages/applications/unfinal",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "stream-preprocess/unfinal": "0.0.1"
+                }
+            }
+        }
+    ],
+    "require": {
+        "php": "^8.3",
+        "stream-preprocess/pipeline": "^0.0.1",
+        "typephp/typephp": "^0.16.2"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5",
+        "stream-preprocess/php-parser-bridge": "^0.0.1",
+        "stream-preprocess/power-assert": "^0.0.1",
+        "stream-preprocess/unfinal": "^0.0.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "StreamPreprocess\\TypePhp\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "StreamPreprocess\\TypePhp\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "typephp": {
+            "auto-boot": false
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true
+    }
+}
