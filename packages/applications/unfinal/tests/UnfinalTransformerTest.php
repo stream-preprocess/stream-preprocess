@@ -17,6 +17,7 @@ use StreamPreprocess\Pipeline\FileStreamWrapper;
 use StreamPreprocess\Pipeline\HandlerInterface;
 use StreamPreprocess\Pipeline\Pattern;
 use StreamPreprocess\Pipeline\Pipe;
+use StreamPreprocess\Pipeline\Pipeline;
 use StreamPreprocess\Pipeline\Priority;
 use StreamPreprocess\Pipeline\StreamRequest;
 use StreamPreprocess\Pipeline\StreamResponse;
@@ -45,6 +46,7 @@ use function unlink;
 #[UsesClass(Pattern\ExtRegistry::class)]
 #[UsesClass(Pattern\Suffix::class)]
 #[UsesClass(Pipe::class)]
+#[UsesClass(Pipeline::class)]
 #[UsesClass(StreamRequest::class)]
 #[UsesClass(StreamResponse::class)]
 final class UnfinalTransformerTest extends TestCase
@@ -152,6 +154,43 @@ final class UnfinalTransformerTest extends TestCase
         } finally {
             Pipe::reset();
             unlink($path);
+        }
+    }
+
+    public function testStandalonePipelineComposesAstBridgeAndUnfinalWithoutWrapper(): void
+    {
+        $sourceStream = fopen('php://temp', 'w+');
+        $this->assertNotFalse($sourceStream);
+        fwrite($sourceStream, '<?php final class Example { final public function run(): void {} }');
+        rewind($sourceStream);
+
+        $pipeline = (new Pipeline())
+            ->middleware(new AstMiddleware(), pattern: Pattern::ext('php'))
+            ->transform(new AstTransformer(), Priority::Macro, Pattern::ext('php'))
+            ->transform(new UnfinalTransformer(), Priority::Final, Pattern::ext('php'));
+
+        $loader = new class($sourceStream) implements HandlerInterface {
+            /**
+             * @param resource $stream
+             */
+            public function __construct(
+                private mixed $stream,
+            ) {
+            }
+
+            public function handle(StreamRequest $request): StreamResponse
+            {
+                return StreamResponse::fromResource($this->stream);
+            }
+        };
+
+        $response = $pipeline->process(new StreamRequest('/app/Example.php'), $loader);
+        $resultStream = $response->getStream();
+        try {
+            $this->assertSame('<?php class Example { public function run(): void {} }', stream_get_contents($resultStream));
+        } finally {
+            fclose($resultStream);
+            fclose($sourceStream);
         }
     }
 }
