@@ -20,6 +20,7 @@ Run package-specific checks from the directory of the package you are working on
 - `packages/core/pipeline`
 - `packages/integrations/php-parser-bridge`
 - `packages/applications/unfinal`
+- `packages/applications/power-assert`
 
 Alternatively, run `composer setup` from any of these directories to install the shared dependencies and tools at the repository root.
 
@@ -73,6 +74,7 @@ The subtree split workflow publishes the history of each package on pushes to th
 | `packages/core/pipeline` | `stream-preprocess/pipeline` |
 | `packages/integrations/php-parser-bridge` | `stream-preprocess/php-parser-bridge` |
 | `packages/applications/unfinal` | `stream-preprocess/unfinal` |
+| `packages/applications/power-assert` | `stream-preprocess/power-assert` |
 
 Each split is pushed to the destination's `master` branch without force. Keep the destination branches writable by the split app and avoid independent commits on them. The workflow does not create repositories or publish tags or releases.
 

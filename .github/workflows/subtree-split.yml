@@ -26,6 +26,8 @@ jobs:
             repository: php-parser-bridge
           - package: packages/applications/unfinal
             repository: unfinal
+          - package: packages/applications/power-assert
+            repository: power-assert
     steps:
       - uses: actions/checkout@v7.0.1
         with:
