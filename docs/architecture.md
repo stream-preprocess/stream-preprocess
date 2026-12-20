@@ -28,7 +28,7 @@ unfinal ─────────────requires────┘
 ```
 
 - **[pipeline](../packages/core/pipeline/)** provides the preprocessing pipeline (`Pipe` and standalone `Pipeline`), stream wrapper, `Runner\BuildRunner`, `Runner\AutoloaderRunner`, matching, and request and response types. It requires PHP but has no external package dependencies. Its [design](../packages/core/pipeline/docs/DESIGN.md) and [API reference](../packages/core/pipeline/docs/api.md) describe its behavior.
-- **[php-parser-bridge](../packages/integrations/php-parser-bridge/)** connects the pipeline to `nikic/php-parser`. It provides a lazily parsed shared AST and renders a modified document after downstream processing. The AST attribute and dirty-state protocol are experimental.
+- **[php-parser-bridge](../packages/integrations/php-parser-bridge/)** connects the pipeline to `nikic/php-parser`. It provides a lazily parsed shared AST (`AstDocument`), `AstBridge` registration helper, and single-pass format-preserving rendering. See its [shared AST contract](../packages/integrations/php-parser-bridge/docs/contract.md).
 - **[unfinal](../packages/applications/unfinal/)** removes `final` modifiers. It requires the pipeline and PHP's tokenizer extension. When a bridge document is present, it modifies the shared AST; otherwise it uses the tokenizer. The bridge is optional and is not a Composer dependency of unfinal.
 
 The shared AST is an integration convention between participating packages, not a requirement of the pipeline itself. This keeps parser dependencies out of processors that only need streams or tokens. See the package READMEs for registration and usage.
@@ -53,4 +53,4 @@ The following ideas are design directions, not implemented features or guarantee
 - **Environment-specific profiles:** Standalone `Pipeline` instances can be constructed separately for development, tests, and production builds (for example, omitting test-only hooks from a production build). Higher-level configuration and lifecycle conventions remain open.
 - **Additional applications:** Explore AOP weaving, test seams, clock mocking, richer assertion diagnostics, and an in-memory or virtual filesystem. Names, boundaries, dependencies, and compatibility with the pipeline are undecided. Existing tools such as Go! AOP, Infection, and typephp are examples of possible use cases, not existing integrations.
 
-These directions may require changes to the current contracts. In particular, a shared AST protocol and any separation between pipeline registration and execution need further design before they can be treated as stable cross-package interfaces.
+These directions may require changes to the current contracts before they reach `1.0`. The shared AST contract is documented in [php-parser-bridge/docs/contract.md](../packages/integrations/php-parser-bridge/docs/contract.md).
