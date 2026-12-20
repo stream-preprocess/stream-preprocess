@@ -27,7 +27,7 @@ unfinal ─────────────requires────┘
    └──optionally uses a shared AST from php-parser-bridge
 ```
 
-- **[pipeline](../packages/core/pipeline/)** provides the stream wrapper, preprocessing stages, matching, and request and response types. It requires PHP but has no external package dependencies. Its [design](../packages/core/pipeline/docs/DESIGN.md) and [API reference](../packages/core/pipeline/docs/api.md) describe its behavior.
+- **[pipeline](../packages/core/pipeline/)** provides the preprocessing pipeline (`Pipe` and standalone `Pipeline`), stream wrapper, `Runner\BuildRunner`, `Runner\AutoloaderRunner`, matching, and request and response types. It requires PHP but has no external package dependencies. Its [design](../packages/core/pipeline/docs/DESIGN.md) and [API reference](../packages/core/pipeline/docs/api.md) describe its behavior.
 - **[php-parser-bridge](../packages/integrations/php-parser-bridge/)** connects the pipeline to `nikic/php-parser`. It provides a lazily parsed shared AST and renders a modified document after downstream processing. The AST attribute and dirty-state protocol are experimental.
 - **[unfinal](../packages/applications/unfinal/)** removes `final` modifiers. It requires the pipeline and PHP's tokenizer extension. When a bridge document is present, it modifies the shared AST; otherwise it uses the tokenizer. The bridge is optional and is not a Composer dependency of unfinal.
 
@@ -35,7 +35,13 @@ The shared AST is an integration convention between participating packages, not 
 
 ## Composition
 
-The current pipeline intercepts `file://` reads and applies registered handlers in stages. Path patterns select the handlers, and transform priorities provide a shared ordering vocabulary: `Macro`, `Normal`, `Instrument`, and `Final`. The phases allow processors to be ordered by their role rather than by knowledge of specific packages. For example, unfinal can run in `Final` after earlier source transformations.
+Handlers can be registered globally on `Pipe` (which installs the `file://` stream wrapper) or on a standalone `Pipeline` instance with local extension exclusions. A standalone `Pipeline` can run through:
+
+- **Stream wrapper (`Pipe::attach()`)**: intercepts read-only `file://` opens, including `include`, `require`, and non-PHP files.
+- **Autoloader (`Runner\AutoloaderRunner`)**: intercepts class/interface/trait/enum autoloading using a file resolver such as Composer's `ClassLoader::findFile(...)`, writing transformed classes to a cache directory while requiring unmatched classes directly.
+- **Ahead-of-time build (`Runner\BuildRunner`)**: transforms files or directory trees into an output directory ahead of time, copying or skipping unmatched files.
+
+Across all modes, path patterns select handlers and transform priorities provide a shared ordering vocabulary: `Macro`, `Normal`, `Instrument`, and `Final`. The phases allow processors to be ordered by their role rather than by knowledge of specific packages. For example, unfinal can run in `Final` after earlier source transformations. Coverage and runtime semantics (such as `__FILE__` / `__DIR__` and non-class `include` handling) differ by execution mode; see the [pipeline API reference](../packages/core/pipeline/docs/api.md) for details.
 
 A PHP transformation may use the parser bridge to share one lazily parsed AST with other consumers and print it after changes. A transformation that does not need an AST can instead operate on the response stream. Actual behavior depends on the processors registered by the application; the pipeline does not automatically integrate third-party tools.
 
@@ -43,8 +49,8 @@ A PHP transformation may use the parser bridge to share one lazily parsed AST wi
 
 The following ideas are design directions, not implemented features or guarantees:
 
-- **Other execution modes:** Separate pipeline definitions from their execution so that compatible processors could potentially be used through an autoloader or an ahead-of-time build, in addition to stream-wrapper interception. Coverage and behavior would differ between modes; the runner API and compatibility requirements remain to be designed.
-- **Environment-specific profiles:** Select different processors for development, tests, and production builds. For example, test-only hooks may be omitted from a production build. Configuration and lifecycle semantics remain open.
+- **Higher-level runner tooling:** `pipeline` now separates standalone `Pipeline` definitions from `Pipe::attach()`, `Runner\BuildRunner`, and `Runner\AutoloaderRunner`, but CLI entry points, incremental build/cache invalidation strategies, and framework-specific autoloader integrations remain to be designed.
+- **Environment-specific profiles:** Standalone `Pipeline` instances can be constructed separately for development, tests, and production builds (for example, omitting test-only hooks from a production build). Higher-level configuration and lifecycle conventions remain open.
 - **Additional applications:** Explore AOP weaving, test seams, clock mocking, richer assertion diagnostics, and an in-memory or virtual filesystem. Names, boundaries, dependencies, and compatibility with the pipeline are undecided. Existing tools such as Go! AOP, Infection, and typephp are examples of possible use cases, not existing integrations.
 
 These directions may require changes to the current contracts. In particular, a shared AST protocol and any separation between pipeline registration and execution need further design before they can be treated as stable cross-package interfaces.
