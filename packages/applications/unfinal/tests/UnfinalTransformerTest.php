@@ -19,15 +19,19 @@ use StreamPreprocess\Pipeline\Pattern;
 use StreamPreprocess\Pipeline\Pipe;
 use StreamPreprocess\Pipeline\Pipeline;
 use StreamPreprocess\Pipeline\Priority;
+use StreamPreprocess\Pipeline\Runner\BuildFileOutcome;
+use StreamPreprocess\Pipeline\Runner\BuildRunner;
 use StreamPreprocess\Pipeline\StreamRequest;
 use StreamPreprocess\Pipeline\StreamResponse;
 use StreamPreprocess\Unfinal\Internal\StreamWriter;
 use StreamPreprocess\Unfinal\Internal\UnfinalVisitor;
 use function fclose;
+use function file_exists;
 use function file_get_contents;
 use function file_put_contents;
 use function fopen;
 use function fwrite;
+use function rename;
 use function rewind;
 use function stream_get_contents;
 use function sys_get_temp_dir;
@@ -47,6 +51,7 @@ use function unlink;
 #[UsesClass(Pattern\Suffix::class)]
 #[UsesClass(Pipe::class)]
 #[UsesClass(Pipeline::class)]
+#[UsesClass(BuildRunner::class)]
 #[UsesClass(StreamRequest::class)]
 #[UsesClass(StreamResponse::class)]
 final class UnfinalTransformerTest extends TestCase
@@ -191,6 +196,37 @@ final class UnfinalTransformerTest extends TestCase
         } finally {
             fclose($resultStream);
             fclose($sourceStream);
+        }
+    }
+
+    public function testBuildRunnerComposesAstBridgeAndUnfinal(): void
+    {
+        $sourcePath = tempnam(sys_get_temp_dir(), 'unfinal-build-src-');
+        $targetPath = tempnam(sys_get_temp_dir(), 'unfinal-build-out-');
+        $this->assertNotFalse($sourcePath);
+        $this->assertNotFalse($targetPath);
+        $phpSource = $sourcePath . '.php';
+        $phpTarget = $targetPath . '.php';
+        $this->assertTrue(rename($sourcePath, $phpSource));
+        unlink($targetPath);
+        $this->assertNotFalse(file_put_contents($phpSource, "<?php\nfinal class BuiltExample { final public function go(): void {} }\n"));
+
+        try {
+            $pipeline = (new Pipeline())
+                ->middleware(new AstMiddleware(), pattern: Pattern::ext('php'))
+                ->transform(new AstTransformer(), Priority::Macro, Pattern::ext('php'))
+                ->transform(new UnfinalTransformer(), Priority::Final, Pattern::ext('php'));
+
+            $runner = new BuildRunner($pipeline);
+            $this->assertSame(BuildFileOutcome::Transformed, $runner->buildFile($phpSource, $phpTarget));
+            $this->assertSame("<?php\nclass BuiltExample { public function go(): void {} }\n", file_get_contents($phpTarget));
+        } finally {
+            if (file_exists($phpSource)) {
+                unlink($phpSource);
+            }
+            if (file_exists($phpTarget)) {
+                unlink($phpTarget);
+            }
         }
     }
 }
