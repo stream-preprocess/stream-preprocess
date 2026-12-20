@@ -201,7 +201,10 @@ final class GeneratedPowerAssertSubject
     {
         $obj = new stdClass();
         $obj->ary = [3, 1, 2];
+        $nested = new stdClass();
+        $nested->inner = $obj;
         $this->assert(sort($obj->ary));
+        $this->assert(sort($nested->inner->ary));
         $this->assert($obj->ary[0] === 1);
         $this->assert(($missing ?? 'ok') === 'ok');
         $this->assert(!isset($undef));

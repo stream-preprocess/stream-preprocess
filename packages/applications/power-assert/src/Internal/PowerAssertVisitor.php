@@ -323,7 +323,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
                 $source,
                 false,
                 $inShortCircuitBranch,
-                true,
+                $allowWrap,
                 $varNames,
                 $captures,
                 $hasResultBucket,
