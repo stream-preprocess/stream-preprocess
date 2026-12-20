@@ -30,7 +30,7 @@ When preprocessed by `PowerAssertTransformer` (using the shared `AstDocument` fr
 $this->assert(
     $foo === ${"\x00result"}[0] = $bar->buz,
     'message',
-    compact('foo', 'bar', "\x00result"),
+    @\compact('foo', 'bar', "\x00result"),
     [/* expression text & column/key capture map */],
 );
 ```
@@ -52,9 +52,10 @@ Without preprocessing, `PowerAssertTrait::assert()` still works as a plain truth
 
 ## Supported Expressions & Semantics
 
-- **Captured expressions**: simple local variables (via `compact()`), property fetches (`->`, `?->`), method calls (`->`, `?->`), static calls (`::`), function calls, array index accesses (`$a[$i]`), binary operators, and boolean negation (`!`).
-- **Short-circuit preservation**: short-circuit operators (`&&`, `||`, `and`, `or`, `??`) keep their native PHP evaluation order. Unevaluated sub-expressions are never executed and are omitted from the failure diagram; when a short-circuit branch contains captured sub-expressions, `${"\x00result"}` is initialized to `[]` beforehand to avoid undefined-variable warnings from `compact()`.
-- **Idempotency**: calls with more than two arguments (already expanded) and calls on receivers other than `$this` are left untouched.
+- **Captured expressions**: simple local variables (via `@\compact()`), property fetches (`->`, `?->`), method calls (`->`, `?->`), static calls (`::`), function calls, array index accesses (`$a[$i]`), binary operators, ternary operators (`?:`), and boolean negation (`!`). Direct property/array arguments to calls (such as `sort($obj->ary)`) are left unwrapped to preserve PHP by-reference call semantics.
+- **Short-circuit preservation**: short-circuit operators (`&&`, `||`, `and`, `or`, `??`, `?:`) keep their native PHP evaluation order. Unevaluated sub-expressions are never executed and are omitted from the failure diagram; when a short-circuit branch contains captured sub-expressions, `${"\x00result"}` is initialized to `[]` beforehand.
+- **Named arguments & idempotency**: named `condition` / `message` arguments are resolved properly; calls with more than two arguments, unknown/internal named arguments (`captured`, `metadata`), or receivers other than `$this` are left untouched.
+- **Multibyte & multi-line fallback**: diagrams align using UTF-8 display width; multi-line expressions fall back to a key/value list rather than a misaligned single-line diagram.
 - **Standalone / fallback**: if `PowerAssertTransformer` runs without an attached `AstDocument`, it leaves the response unchanged.
 
 ## PHPUnit Extension Setup
@@ -69,7 +70,7 @@ Register `PowerAssertExtension` in `phpunit.xml`:
 </extensions>
 ```
 
-Without the `suffix` parameter, `Pattern::ext('php')` is used.
+Without the `suffix` parameter, `Pattern::suffix('Test.php')` is used by default to avoid eagerly parsing `vendor/` files.
 
 ## Standalone Pipeline Usage
 

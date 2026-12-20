@@ -65,9 +65,47 @@ PHP;
         $transformed = $this->transformSource($source);
 
         $this->assertStringContainsString(
-            '$this->assert($foo === ${"\x00result"}[0] = $bar->buz, \'message\', compact(\'foo\', \'bar\', "\x00result"),',
+            '$this->assert($foo === ${"\x00result"}[0] = $bar->buz, \'message\', @\compact(\'foo\', \'bar\', "\x00result"),',
             $transformed,
         );
+    }
+
+    public function testResolvesNamedArgumentsAndSkipsCapturedOrUnknownNamedArguments(): void
+    {
+        $source = <<<'PHP'
+<?php
+final class NamedArgsTest
+{
+    public function run(): void
+    {
+        $this->assert(message: 'msg', condition: $a === $b);
+        $this->assert($a === $b, captured: []);
+    }
+}
+PHP;
+
+        $transformed = $this->transformSource($source);
+
+        $this->assertStringContainsString(
+            '$this->assert($a === $b, \'msg\', @\compact(\'a\', \'b\'),',
+            $transformed,
+        );
+        $this->assertStringContainsString('$this->assert($a === $b, captured: []);', $transformed);
+    }
+
+    public function testLeavesResponseUnchangedWithoutSharedAstDocument(): void
+    {
+        $stream = fopen('php://temp', 'w+');
+        $this->assertNotFalse($stream);
+        fwrite($stream, '<?php $this->assert($a === $b);');
+        rewind($stream);
+
+        try {
+            $response = StreamResponse::fromResource($stream);
+            $this->assertSame($response, (new PowerAssertTransformer())->transform($response));
+        } finally {
+            fclose($stream);
+        }
     }
 
     public function testLeavesUnrelatedCallsAndAlreadyExpandedCallsUntouched(): void
@@ -158,6 +196,24 @@ final class GeneratedPowerAssertSubject
         $two = 2;
         $this->assert(count($ary) === $two);
     }
+
+    public function checkByRefArgumentAndUndefinedCompactPass(): void
+    {
+        $obj = new stdClass();
+        $obj->ary = [3, 1, 2];
+        $this->assert(sort($obj->ary));
+        $this->assert($obj->ary[0] === 1);
+        $this->assert(($missing ?? 'ok') === 'ok');
+        $this->assert(!isset($undef));
+    }
+
+    public function checkTernaryFail(): void
+    {
+        $flag = false;
+        $b = new stdClass();
+        $b->y = 'right';
+        $this->assert(($flag ? $this->mustNotBeCalled() : $b->y) === 'left');
+    }
 }
 PHP));
 
@@ -211,6 +267,17 @@ PHP));
                 $this->assertStringContainsString('[1,2,3]', $error->getMessage());
                 $this->assertStringContainsString('3', $error->getMessage());
                 $this->assertStringContainsString('2', $error->getMessage());
+            }
+
+            // By-reference arguments (sort($obj->ary)) and undefined vars in ??/isset must pass without warnings or fatal errors.
+            $this->invokeMethod($subject, 'checkByRefArgumentAndUndefinedCompactPass');
+
+            try {
+                $this->invokeMethod($subject, 'checkTernaryFail');
+                self::fail('Expected assertion failure for checkTernaryFail.');
+            } catch (Throwable $error) {
+                $this->assertStringContainsString('"right"', $error->getMessage());
+                $this->assertStringContainsString('stdClass{y:"right"}', $error->getMessage());
             }
         } finally {
             $runner->unregister();

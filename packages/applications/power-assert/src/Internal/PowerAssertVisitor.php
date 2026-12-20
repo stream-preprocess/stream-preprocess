@@ -13,6 +13,7 @@ use PhpParser\Node\Name;
 use PhpParser\Node\Scalar;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\NodeVisitorAbstract;
+use PhpParser\Parser;
 use PhpParser\ParserFactory;
 use PhpParser\PrettyPrinter\Standard;
 use StreamPreprocess\PowerAssert\DiagramFormatter;
@@ -21,10 +22,11 @@ use function in_array;
 use function is_int;
 use function is_string;
 use function strpos;
+use function substr;
 
 /**
  * Rewrites `$this->assert($expr[, $message])` calls into power-assert form:
- * `$this->assert(<instrumented expr>, $message, compact(...), <metadata>)`.
+ * `$this->assert(<instrumented expr>, $message, @\compact(...), <metadata>)`.
  *
  * @internal
  */
@@ -36,9 +38,12 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
     private readonly Standard $printer;
 
+    private readonly Parser $parser;
+
     public function __construct()
     {
         $this->printer = new Standard();
+        $this->parser = (new ParserFactory())->createForHostVersion();
     }
 
     public function leaveNode(Node $node): ?Node
@@ -52,25 +57,13 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
         if (!$node->name instanceof Identifier || $node->name->toString() !== 'assert') {
             return null;
         }
-        $argCount = count($node->args);
-        if ($argCount < 1 || $argCount > 2) {
+        $extracted = $this->extractConditionAndMessage($node->args);
+        if ($extracted === null) {
             return null;
         }
-        $firstArg = $node->args[0];
-        if (!$firstArg instanceof Arg || $firstArg->unpack) {
-            return null;
-        }
-        if ($argCount === 2) {
-            $secondArg = $node->args[1];
-            if (!$secondArg instanceof Arg || $secondArg->unpack) {
-                return null;
-            }
-            $messageExpr = $secondArg->value;
-        } else {
-            $messageExpr = new Scalar\String_('');
-        }
+        [$conditionExpr, $messageExpr] = $extracted;
 
-        $expressionText = $this->printer->prettyPrintExpr($firstArg->value);
+        $expressionText = $this->printer->prettyPrintExpr($conditionExpr);
         $parsedExpr = $this->parseSingleExpression($expressionText);
         if ($parsedExpr === null) {
             return null;
@@ -88,6 +81,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
             $expressionText,
             true,
             false,
+            true,
             $varNames,
             $captures,
             $hasResultBucket,
@@ -111,7 +105,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
         }
 
         $capturedArg = $compactArgs !== []
-            ? new Expr\FuncCall(new Name('compact'), $compactArgs)
+            ? new Expr\ErrorSuppress(new Expr\FuncCall(new Name\FullyQualified('compact'), $compactArgs))
             : new Expr\Array_([]);
 
         $metadataArg = $this->buildMetadataAst($expressionText, $captures);
@@ -130,6 +124,60 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
     }
 
     /**
+     * @param array<Node> $args
+     * @return list{Expr, Expr}|null
+     */
+    private function extractConditionAndMessage(array $args): ?array
+    {
+        $argCount = count($args);
+        if ($argCount < 1 || $argCount > 2) {
+            return null;
+        }
+
+        $condition = null;
+        $message = null;
+        $hasNamed = false;
+
+        foreach ($args as $index => $arg) {
+            if (!$arg instanceof Arg || $arg->unpack) {
+                return null;
+            }
+            if ($arg->name !== null) {
+                $hasNamed = true;
+                $name = $arg->name->toString();
+                if ($name === 'condition') {
+                    if ($condition !== null) {
+                        return null;
+                    }
+                    $condition = $arg->value;
+                } elseif ($name === 'message') {
+                    if ($message !== null) {
+                        return null;
+                    }
+                    $message = $arg->value;
+                } else {
+                    return null;
+                }
+            } else {
+                if ($hasNamed) {
+                    return null;
+                }
+                if ($index === 0) {
+                    $condition = $arg->value;
+                } elseif ($index === 1) {
+                    $message = $arg->value;
+                }
+            }
+        }
+
+        if ($condition === null) {
+            return null;
+        }
+
+        return [$condition, $message ?? new Scalar\String_('')];
+    }
+
+    /**
      * @param list<string> $varNames
      * @param list<array{column: int, kind: 'var'|'expr'|'root', key: int|string}> $captures
      */
@@ -138,6 +186,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
         string $source,
         bool $isRoot,
         bool $inShortCircuitBranch,
+        bool $allowWrap,
         array &$varNames,
         array &$captures,
         bool &$hasResultBucket,
@@ -149,7 +198,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
                     $varNames[] = $expr->name;
                 }
                 $captures[] = [
-                    'column' => $this->columnOf($expr),
+                    'column' => $this->columnOf($expr, $source),
                     'kind' => 'var',
                     'key' => $expr->name,
                 ];
@@ -170,6 +219,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
                 $source,
                 false,
                 $inShortCircuitBranch,
+                true,
                 $varNames,
                 $captures,
                 $hasResultBucket,
@@ -180,6 +230,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
                 $source,
                 false,
                 $inShortCircuitBranch || $isShortCircuitOp,
+                true,
                 $varNames,
                 $captures,
                 $hasResultBucket,
@@ -211,12 +262,68 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
             );
         }
 
+        if ($expr instanceof Expr\Ternary) {
+            $cond = $this->instrument(
+                $expr->cond,
+                $source,
+                false,
+                $inShortCircuitBranch,
+                true,
+                $varNames,
+                $captures,
+                $hasResultBucket,
+                $hasShortCircuit,
+            );
+            $if = $expr->if !== null
+                ? $this->instrument(
+                    $expr->if,
+                    $source,
+                    false,
+                    true,
+                    true,
+                    $varNames,
+                    $captures,
+                    $hasResultBucket,
+                    $hasShortCircuit,
+                )
+                : null;
+            $else = $this->instrument(
+                $expr->else,
+                $source,
+                false,
+                true,
+                true,
+                $varNames,
+                $captures,
+                $hasResultBucket,
+                $hasShortCircuit,
+            );
+            $rebuilt = clone $expr;
+            $rebuilt->cond = $cond;
+            $rebuilt->if = $if;
+            $rebuilt->else = $else;
+            $qPos = strpos($source, '?', $this->endByteOf($expr->cond));
+            $column = $qPos !== false ? $this->displayColumnAtByte($source, $qPos) : $this->columnOf($expr, $source);
+
+            return $this->wrapOrRoot(
+                $rebuilt,
+                $column,
+                $isRoot,
+                $inShortCircuitBranch,
+                $allowWrap,
+                $captures,
+                $hasResultBucket,
+                $hasShortCircuit,
+            );
+        }
+
         if ($expr instanceof Expr\PropertyFetch || $expr instanceof Expr\NullsafePropertyFetch) {
             $var = $this->instrument(
                 $expr->var,
                 $source,
                 false,
                 $inShortCircuitBranch,
+                true,
                 $varNames,
                 $captures,
                 $hasResultBucket,
@@ -224,13 +331,14 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
             );
             $rebuilt = clone $expr;
             $rebuilt->var = $var;
-            $column = $expr->name instanceof Identifier ? $this->columnOf($expr->name) : $this->columnOf($expr);
+            $column = $expr->name instanceof Identifier ? $this->columnOf($expr->name, $source) : $this->columnOf($expr, $source);
 
             return $this->wrapOrRoot(
                 $rebuilt,
                 $column,
                 $isRoot,
                 $inShortCircuitBranch,
+                $allowWrap,
                 $captures,
                 $hasResultBucket,
                 $hasShortCircuit,
@@ -243,6 +351,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
                 $source,
                 false,
                 $inShortCircuitBranch,
+                true,
                 $varNames,
                 $captures,
                 $hasResultBucket,
@@ -252,13 +361,14 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
             $rebuilt = clone $expr;
             $rebuilt->var = $var;
             $rebuilt->args = $args;
-            $column = $expr->name instanceof Identifier ? $this->columnOf($expr->name) : $this->columnOf($expr);
+            $column = $expr->name instanceof Identifier ? $this->columnOf($expr->name, $source) : $this->columnOf($expr, $source);
 
             return $this->wrapOrRoot(
                 $rebuilt,
                 $column,
                 $isRoot,
                 $inShortCircuitBranch,
+                $allowWrap,
                 $captures,
                 $hasResultBucket,
                 $hasShortCircuit,
@@ -272,9 +382,10 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
             return $this->wrapOrRoot(
                 $rebuilt,
-                $this->columnOf($expr),
+                $this->columnOf($expr, $source),
                 $isRoot,
                 $inShortCircuitBranch,
+                $allowWrap,
                 $captures,
                 $hasResultBucket,
                 $hasShortCircuit,
@@ -285,13 +396,14 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
             $args = $this->instrumentArgs($expr->args, $source, $inShortCircuitBranch, $varNames, $captures, $hasResultBucket, $hasShortCircuit);
             $rebuilt = clone $expr;
             $rebuilt->args = $args;
-            $column = $expr->name instanceof Identifier ? $this->columnOf($expr->name) : $this->columnOf($expr);
+            $column = $expr->name instanceof Identifier ? $this->columnOf($expr->name, $source) : $this->columnOf($expr, $source);
 
             return $this->wrapOrRoot(
                 $rebuilt,
                 $column,
                 $isRoot,
                 $inShortCircuitBranch,
+                $allowWrap,
                 $captures,
                 $hasResultBucket,
                 $hasShortCircuit,
@@ -304,6 +416,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
                 $source,
                 false,
                 $inShortCircuitBranch,
+                $allowWrap,
                 $varNames,
                 $captures,
                 $hasResultBucket,
@@ -315,6 +428,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
                     $source,
                     false,
                     $inShortCircuitBranch,
+                    true,
                     $varNames,
                     $captures,
                     $hasResultBucket,
@@ -324,14 +438,15 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
             $rebuilt = clone $expr;
             $rebuilt->var = $var;
             $rebuilt->dim = $dim;
-            $bracketPos = strpos($source, '[', $this->endColumnOf($expr->var));
-            $column = $bracketPos !== false ? $bracketPos : $this->columnOf($expr);
+            $bracketPos = strpos($source, '[', $this->endByteOf($expr->var));
+            $column = $bracketPos !== false ? $this->displayColumnAtByte($source, $bracketPos) : $this->columnOf($expr, $source);
 
             return $this->wrapOrRoot(
                 $rebuilt,
                 $column,
                 $isRoot,
                 $inShortCircuitBranch,
+                $allowWrap,
                 $captures,
                 $hasResultBucket,
                 $hasShortCircuit,
@@ -344,6 +459,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
                 $source,
                 false,
                 $inShortCircuitBranch,
+                true,
                 $varNames,
                 $captures,
                 $hasResultBucket,
@@ -354,9 +470,10 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
             return $this->wrapOrRoot(
                 $rebuilt,
-                $this->columnOf($expr),
+                $this->columnOf($expr, $source),
                 $isRoot,
                 $inShortCircuitBranch,
+                $allowWrap,
                 $captures,
                 $hasResultBucket,
                 $hasShortCircuit,
@@ -386,11 +503,16 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
         foreach ($args as $arg) {
             if ($arg instanceof Arg) {
                 $cloned = clone $arg;
+                // Do not wrap lvalue arguments (PropertyFetch / ArrayDimFetch) directly,
+                // because the callee might accept them by reference (e.g. sort($obj->ary)).
+                $isPotentialByRefLvalue = $arg->value instanceof Expr\PropertyFetch
+                    || $arg->value instanceof Expr\ArrayDimFetch;
                 $cloned->value = $this->instrument(
                     $arg->value,
                     $source,
                     false,
                     $inShortCircuitBranch,
+                    !$isPotentialByRefLvalue,
                     $varNames,
                     $captures,
                     $hasResultBucket,
@@ -413,6 +535,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
         int $column,
         bool $isRoot,
         bool $inShortCircuitBranch,
+        bool $allowWrap,
         array &$captures,
         bool &$hasResultBucket,
         bool &$hasShortCircuit,
@@ -424,6 +547,9 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
                 'key' => 'root',
             ];
 
+            return $rebuilt;
+        }
+        if (!$allowWrap) {
             return $rebuilt;
         }
 
@@ -484,8 +610,7 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
 
     private function parseSingleExpression(string $expressionText): ?Expr
     {
-        $parser = (new ParserFactory())->createForHostVersion();
-        $stmts = $parser->parse('<?php ' . $expressionText . ';');
+        $stmts = $this->parser->parse('<?php ' . $expressionText . ';');
         if ($stmts === null || !isset($stmts[0]) || !$stmts[0] instanceof Expression) {
             return null;
         }
@@ -493,27 +618,37 @@ final class PowerAssertVisitor extends NodeVisitorAbstract
         return $stmts[0]->expr;
     }
 
-    private function columnOf(Node $node): int
+    private function columnOf(Node $node, string $source): int
     {
         $pos = $node->getStartFilePos();
+        $byteOffset = $pos >= self::PREFIX_LENGTH ? $pos - self::PREFIX_LENGTH : 0;
 
-        return $pos >= self::PREFIX_LENGTH ? $pos - self::PREFIX_LENGTH : 0;
+        return $this->displayColumnAtByte($source, $byteOffset);
     }
 
-    private function endColumnOf(Node $node): int
+    private function endByteOf(Node $node): int
     {
         $pos = $node->getEndFilePos();
 
         return $pos >= self::PREFIX_LENGTH ? $pos - self::PREFIX_LENGTH + 1 : 0;
     }
 
+    private function displayColumnAtByte(string $source, int $byteOffset): int
+    {
+        if ($byteOffset <= 0) {
+            return 0;
+        }
+
+        return DiagramFormatter::displayWidth(substr($source, 0, $byteOffset));
+    }
+
     private function binaryOperatorColumn(Expr\BinaryOp $expr, string $source): int
     {
         $sigil = $expr->getOperatorSigil();
-        $searchStart = $this->endColumnOf($expr->left);
+        $searchStart = $this->endByteOf($expr->left);
         $found = strpos($source, $sigil, $searchStart);
 
-        return $found !== false ? $found : $searchStart;
+        return $this->displayColumnAtByte($source, $found !== false ? $found : $searchStart);
     }
 
     /**

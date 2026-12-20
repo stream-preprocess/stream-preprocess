@@ -49,7 +49,9 @@ $loader = new class($stream) implements HandlerInterface {
 
 $out = $pipeline->process(new StreamRequest('/app/DemoTest.php'), $loader)->getStream();
 $transformed = stream_get_contents($out);
-fclose($out);
+if ($out !== $stream) {
+    fclose($out);
+}
 fclose($stream);
 
 if ($transformed === false || !str_contains($transformed, '${"\x00result"}[0] = $bar->buz')) {
