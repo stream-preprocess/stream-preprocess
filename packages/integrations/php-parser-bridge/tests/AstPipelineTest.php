@@ -118,6 +118,18 @@ final class AstPipelineTest extends TestCase
         };
         $result = (new AstMiddleware())->process(new StreamRequest('example.php'), $handler);
         $this->assertNotSame($response, $result);
+        $this->assertFalse($document->isDirty());
+        $this->assertSame($result, (new AstMiddleware())->process(new StreamRequest('example.php'), new class($result) implements HandlerInterface {
+            public function __construct(
+                private readonly StreamResponse $response,
+            ) {
+            }
+
+            public function handle(StreamRequest $request): StreamResponse
+            {
+                return $this->response;
+            }
+        }));
         $this->assertSame('present', $result->getAttribute('marker'));
         $this->assertSame("<?php\nclass Example {  }\n", stream_get_contents($result->getStream()));
         fclose($result->getStream());
