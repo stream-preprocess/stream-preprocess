@@ -38,6 +38,8 @@ final readonly class AstMiddleware implements MiddlewareInterface
             throw $error;
         }
 
+        $document->markClean();
+
         return $response->withResource($stream);
     }
 }

@@ -15,24 +15,22 @@ composer require stream-preprocess/php-parser-bridge
 ## Usage
 
 ```php
-use StreamPreprocess\PhpParserBridge\AstMiddleware;
-use StreamPreprocess\PhpParserBridge\AstTransformer;
-use StreamPreprocess\Pipeline\Pattern;
-use StreamPreprocess\Pipeline\Pipe;
-use StreamPreprocess\Pipeline\Priority;
+use StreamPreprocess\PhpParserBridge\AstBridge;
+use StreamPreprocess\Pipeline\Pipeline;
 
-$phpFiles = Pattern::ext('php');
-Pipe::middleware(new AstMiddleware(), pattern: $phpFiles);
-Pipe::transform(new AstTransformer(), Priority::Macro, $phpFiles);
-// Register AST consumers after AstTransformer and before the middleware returns.
+$pipeline = AstBridge::register(new Pipeline());
+// Register AST consumers (Macro, Normal, Instrument, Final) on $pipeline.
 ```
 
-`AstTransformer` attaches an `AstDocument` under `AstDocument::ATTRIBUTE`. The document reads and parses the source only when `nodes()` is called, and returns the same mutable nodes to each consumer. A consumer that modifies them must call `markDirty()`. `AstMiddleware` renders a dirty document once after the downstream pipeline returns, preserving the original formatting where php-parser can. An unchanged document leaves the original response and stream intact.
+For process-global `Pipe` registration, use `AstBridge::registerGlobal()` (or register `AstMiddleware` and `AstTransformer` individually with custom priorities/patterns).
 
-Parsing requires a seekable source stream. Its position is restored after reading, and parsing errors propagate to the caller. The shared attribute and dirty-state protocol are experimental.
+`AstTransformer` attaches an `AstDocument` under `AstDocument::ATTRIBUTE`. The document reads and parses the source lazily when `nodes()`, `traverse()`, or `render()` is called, and returns the same mutable nodes to each consumer. Consumers that mutate nodes in place call `markDirty()`; structural changes can use `replaceNodes()` or `traverse()`. `AstMiddleware` renders a dirty document once after downstream transformers return, calls `markClean()`, and preserves original formatting where php-parser can. An unchanged document leaves the original response and stream intact.
+
+Parsing requires a seekable source stream. Its position is restored after reading, and parsing errors propagate to the caller. See [Shared AST Contract](docs/contract.md) for the full attribute, dirty-state, ordering, and raw-stream coexistence rules.
 
 ## Documentation
 
+- [Shared AST Contract](docs/contract.md) — attribute key, `AstBridge` ordering, `AstDocument` mutation/dirty-state protocol, and coexistence with raw-stream transformers.
 - [Architecture](https://github.com/stream-preprocess/stream-preprocess/blob/master/docs/architecture.md) — package relationships and the direction of the ecosystem.
 
 ## Support

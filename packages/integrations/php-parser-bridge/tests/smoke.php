@@ -65,8 +65,7 @@ if ($path === false) {
 file_put_contents($path, $source);
 try {
     $pattern = Pattern::suffix($path);
-    Pipe::middleware(new AstMiddleware(), pattern: $pattern);
-    Pipe::transform(new AstTransformer(), priority: Priority::Macro, pattern: $pattern);
+    AstBridge::registerGlobal($pattern);
     Pipe::transform(static function (StreamResponse $response): StreamResponse {
         $document = $response->getAttribute(AstDocument::ATTRIBUTE);
         if (!$document instanceof AstDocument || !$document->nodes()[0] instanceof Class_) {
