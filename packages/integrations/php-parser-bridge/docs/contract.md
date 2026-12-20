@@ -23,7 +23,7 @@ If `php-parser-bridge` is not installed or not registered, the check safely eval
 - **`AstTransformer`** attaches a lazy `AstDocument` to `StreamResponse`. It must run **before** all AST consumers, including `Priority::Macro` (`-100`).
 - **`AstMiddleware`** flushes a dirty `AstDocument` once after downstream transformers return. It should sit **inside** outer middleware (such as caching or profiling middleware) so outer middleware observes the rendered stream.
 
-Use `AstBridge` to register both with these default priorities (`TRANSFORM_PRIORITY = -1000`, `MIDDLEWARE_PRIORITY = 1000`) and default `Pattern::ext('php')`:
+Use `AstBridge` to register both with these default priorities (`TRANSFORM_PRIORITY = -1000`, `MIDDLEWARE_PRIORITY = 1000`). Omitting `$pattern` defaults to `new Ext('php')`; passing `pattern: null` explicitly matches all paths (consistent with `Pipeline` and `Pipe`):
 
 ```php
 use StreamPreprocess\PhpParserBridge\AstBridge;
@@ -33,6 +33,8 @@ $pipeline = AstBridge::register(new Pipeline());
 // Or for process-global Pipe:
 AstBridge::registerGlobal();
 ```
+
+Duplicate `AstTransformer` registrations are idempotent: if an `AstDocument` is already attached to `StreamResponse`, `AstTransformer` returns the response unchanged rather than overwriting prior mutations.
 
 ## 3. Lazy Parsing, Seekability & Errors
 
@@ -46,12 +48,13 @@ AstBridge::registerGlobal();
 Consumers share the same mutable statement nodes in `AstDocument`:
 
 - **In-place node mutation**: When modifying properties/flags of existing nodes obtained via `nodes()` or visited via `traverse()`, the consumer **must** call `$document->markDirty()`.
-- **Top-level statement replacement**:
-  - `$document->replaceNodes(array $nodes)` replaces the top-level `list<Node\Stmt>` and automatically marks the document dirty.
-  - `$document->traverse(NodeVisitor ...$visitors)` runs `NodeTraverser` over the current statements, updates the top-level statement list, and automatically marks the document dirty when the top-level statement list structure changes (e.g., node removal or replacement). Read-only visitors leave `isDirty()` unchanged.
+- **Top-level & structural mutations**:
+  - `$document->replaceNodes(array $nodes)` validates and normalizes the top-level `list<Node\Stmt>` and automatically marks the document dirty. If `replaceNodes()` is called before `nodes()`, `render()` prints cleanly with `Standard::prettyPrintFile()`.
+  - `$document->traverse(NodeVisitor ...$visitors)` runs `NodeTraverser` over the current statements, updates the top-level statement list, and automatically marks the document dirty whenever any visitor signals a structural mutation (returning a replacement `Node`, a node array, `NodeTraverser::REMOVE_NODE`, or a modified list from `beforeTraverse`/`afterTraverse`, including inside nested `Namespace_` or `Class_` blocks). Read-only visitors leave `isDirty()` unchanged.
+  - Because `traverse()` mutates the shared AST in place, partial in-place mutations are not rolled back if a visitor throws mid-traversal.
 - **Flushing**:
-  - When `isDirty()` is `true`, `AstMiddleware` renders the AST once using format-preserving printing, replaces the response stream via `$response->withResource($stream)`, and calls `$document->markClean()`.
-  - Calling `markClean()` ensures outer middleware (or an accidentally duplicated `AstMiddleware`) will not render the same document again unless it is mutated and marked dirty again.
+  - When `isDirty()` is `true`, `AstMiddleware` renders the AST once using format-preserving printing (or `prettyPrintFile()` if `replaceNodes()` was called without a prior parse), replaces the response stream via `$response->withResource($stream)`, and calls `$document->markClean()`.
+  - Calling `markClean()` ensures duplicate `AstMiddleware` registrations will not render the same document twice. (Mutating `AstDocument` inside an outer middleware after `AstMiddleware` has already returned will only be flushed if another `AstMiddleware` wraps that outer middleware.)
   - When `isDirty()` is `false`, `AstMiddleware` returns the original `StreamResponse` untouched, preserving lazy evaluation and the original stream resource.
 
 ## 5. Coexistence with Raw-Stream Transformers

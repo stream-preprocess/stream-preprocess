@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace StreamPreprocess\PhpParserBridge;
 
 use StreamPreprocess\Pipeline\PathPatternInterface;
-use StreamPreprocess\Pipeline\Pattern;
+use StreamPreprocess\Pipeline\Pattern\Ext;
 use StreamPreprocess\Pipeline\Pipe;
 use StreamPreprocess\Pipeline\Pipeline;
 use StreamPreprocess\Pipeline\Priority;
@@ -17,6 +17,9 @@ use StreamPreprocess\Pipeline\Priority;
  * The transformer runs before {@see Priority::Macro} so all downstream transformers
  * receive the shared {@see AstDocument}. The middleware runs inside outer middleware
  * (such as caches) so they observe the flushed stream after rendering.
+ *
+ * Omitting $pattern defaults to {@see Ext}('php'); passing null explicitly matches
+ * all paths, consistent with {@see Pipeline} and {@see Pipe}.
  */
 final readonly class AstBridge
 {
@@ -26,25 +29,23 @@ final readonly class AstBridge
 
     public static function register(
         Pipeline $pipeline,
-        ?PathPatternInterface $pattern = null,
+        ?PathPatternInterface $pattern = new Ext('php'),
         int|Priority $middlewarePriority = self::MIDDLEWARE_PRIORITY,
         int|Priority $transformPriority = self::TRANSFORM_PRIORITY,
     ): Pipeline {
-        $resolvedPattern = $pattern ?? Pattern::ext('php');
         $pipeline
-            ->middleware(new AstMiddleware(), $middlewarePriority, $resolvedPattern)
-            ->transform(new AstTransformer(), $transformPriority, $resolvedPattern);
+            ->middleware(new AstMiddleware(), $middlewarePriority, $pattern)
+            ->transform(new AstTransformer(), $transformPriority, $pattern);
 
         return $pipeline;
     }
 
     public static function registerGlobal(
-        ?PathPatternInterface $pattern = null,
+        ?PathPatternInterface $pattern = new Ext('php'),
         int|Priority $middlewarePriority = self::MIDDLEWARE_PRIORITY,
         int|Priority $transformPriority = self::TRANSFORM_PRIORITY,
     ): void {
-        $resolvedPattern = $pattern ?? Pattern::ext('php');
-        Pipe::middleware(new AstMiddleware(), $middlewarePriority, $resolvedPattern);
-        Pipe::transform(new AstTransformer(), $transformPriority, $resolvedPattern);
+        Pipe::middleware(new AstMiddleware(), $middlewarePriority, $pattern);
+        Pipe::transform(new AstTransformer(), $transformPriority, $pattern);
     }
 }

@@ -103,6 +103,54 @@ final class AstBridgeTest extends TestCase
         $this->assertNull($pipeline->resolve('/app/readme.txt', $loader));
     }
 
+    public function testExplicitNullPatternMatchesAllPathsAndDuplicateRegistrationPreservesDocument(): void
+    {
+        $pipeline = AstBridge::register(new Pipeline(), pattern: null);
+        // Duplicate registration at a later priority must not overwrite an existing AstDocument.
+        AstBridge::register($pipeline, pattern: null, transformPriority: Priority::Normal);
+
+        $pipeline->transform(static function (StreamResponse $response): StreamResponse {
+            $document = $response->getAttribute(AstDocument::ATTRIBUTE);
+            self::assertInstanceOf(AstDocument::class, $document);
+            $class = $document->nodes()[0];
+            self::assertInstanceOf(Class_::class, $class);
+            $class->flags &= ~Class_::MODIFIER_FINAL;
+            $document->markDirty();
+
+            return $response;
+        }, Priority::Macro);
+
+        $source = fopen('php://temp', 'w+');
+        $this->assertNotFalse($source);
+        fwrite($source, '<?php final class ExtensionlessScript {}');
+        rewind($source);
+
+        $loader = new class($source) implements HandlerInterface {
+            /**
+             * @param resource $stream
+             */
+            public function __construct(
+                private mixed $stream,
+            ) {
+            }
+
+            public function handle(StreamRequest $request): StreamResponse
+            {
+                return StreamResponse::fromResource($this->stream);
+            }
+        };
+
+        // Extensionless path matches when pattern: null is passed explicitly.
+        $response = $pipeline->process(new StreamRequest('/usr/local/bin/my-cli'), $loader);
+        $stream = $response->getStream();
+        try {
+            $this->assertSame('<?php class ExtensionlessScript {}', stream_get_contents($stream));
+        } finally {
+            fclose($stream);
+            fclose($source);
+        }
+    }
+
     public function testInvalidatingAstAttributeAllowsRawStreamTransformerToCoexist(): void
     {
         $pipeline = AstBridge::register(new Pipeline());

@@ -24,7 +24,7 @@ $pipeline = AstBridge::register(new Pipeline());
 
 For process-global `Pipe` registration, use `AstBridge::registerGlobal()` (or register `AstMiddleware` and `AstTransformer` individually with custom priorities/patterns).
 
-`AstTransformer` attaches an `AstDocument` under `AstDocument::ATTRIBUTE`. The document reads and parses the source lazily when `nodes()` or `traverse()` is called, and returns the same mutable nodes to each consumer. Consumers that mutate nodes in place call `markDirty()`; top-level statement changes can use `replaceNodes()` or `traverse()`. `AstMiddleware` renders a dirty document once after downstream transformers return, calls `markClean()`, and preserves original formatting where php-parser can. An unchanged document leaves the original response and stream intact.
+`AstTransformer` attaches an `AstDocument` under `AstDocument::ATTRIBUTE`. The document reads and parses the source lazily when `nodes()`, `traverse()`, or `render()` is called, and returns the same mutable nodes to each consumer. Consumers that mutate nodes in place call `markDirty()`; structural changes can use `replaceNodes()` or `traverse()`. `AstMiddleware` renders a dirty document once after downstream transformers return, calls `markClean()`, and preserves original formatting where php-parser can. An unchanged document leaves the original response and stream intact.
 
 Parsing requires a seekable source stream. Its position is restored after reading, and parsing errors propagate to the caller. See [Shared AST Contract](docs/contract.md) for the full attribute, dirty-state, ordering, and raw-stream coexistence rules.
 

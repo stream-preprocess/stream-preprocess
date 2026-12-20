@@ -14,10 +14,14 @@ use PhpParser\ParserFactory;
 use PhpParser\PrettyPrinter\Standard;
 use PhpParser\Token;
 use function array_values;
+use function is_array;
 
 final class AstDocument
 {
     public const ATTRIBUTE = 'stream-preprocess.php-parser-bridge.ast';
+
+    /** @var (Closure(): string)|null */
+    private ?Closure $source;
 
     /** @var list<Node\Stmt>|null */
     private ?array $nodes = null;
@@ -34,8 +38,9 @@ final class AstDocument
      * @param Closure(): string $source
      */
     public function __construct(
-        private readonly Closure $source,
+        Closure $source,
     ) {
+        $this->source = $source;
     }
 
     public function isParsed(): bool
@@ -49,13 +54,18 @@ final class AstDocument
     public function nodes(): array
     {
         if ($this->nodes === null) {
+            $source = $this->source;
+            if ($source === null) {
+                throw new LogicException('AST source is no longer available.');
+            }
             $parser = (new ParserFactory())->createForHostVersion();
-            $originalNodes = array_values($parser->parse(($this->source)()) ?? []);
+            $originalNodes = array_values($parser->parse($source()) ?? []);
             $tokens = array_values($parser->getTokens());
             $nodes = self::assertStatementList((new NodeTraverser(new CloningVisitor()))->traverse($originalNodes));
             $this->originalNodes = $originalNodes;
             $this->originalTokens = $tokens;
             $this->nodes = $nodes;
+            $this->source = null;
         }
 
         return $this->nodes;
@@ -64,11 +74,12 @@ final class AstDocument
     /**
      * Replaces the top-level statement list and marks the document dirty.
      *
-     * @param list<Node\Stmt> $nodes
+     * @param array<Node\Stmt> $nodes
      */
     public function replaceNodes(array $nodes): void
     {
-        $this->nodes = $nodes;
+        $this->nodes = self::assertStatementList($nodes);
+        $this->source = null;
         $this->dirty = true;
     }
 
@@ -76,9 +87,10 @@ final class AstDocument
      * Traverses the document's statements with the given visitors and updates
      * the top-level statement list with the traversal result.
      *
-     * Marks the document dirty automatically if the top-level statement list
-     * structure changes; visitors that mutate nodes in place must still call
-     * {@see markDirty()}.
+     * Automatically marks the document dirty when any visitor signals a structural
+     * mutation (such as returning a replacement node, a node list, or
+     * {@see NodeTraverser::REMOVE_NODE}, including inside nested namespaces or blocks).
+     * Visitors that mutate node properties in place must still call {@see markDirty()}.
      */
     public function traverse(NodeVisitor ...$visitors): void
     {
@@ -86,11 +98,59 @@ final class AstDocument
             return;
         }
         $current = $this->nodes();
-        $next = self::assertStatementList((new NodeTraverser(...$visitors))->traverse($current));
-        $this->nodes = $next;
-        if ($next !== $current) {
-            $this->dirty = true;
+        $wrapped = [];
+        foreach ($visitors as $visitor) {
+            $wrapped[] = new class($visitor, $this) implements NodeVisitor {
+                public function __construct(
+                    private readonly NodeVisitor $inner,
+                    private readonly AstDocument $document,
+                ) {
+                }
+
+                public function beforeTraverse(array $nodes): ?array
+                {
+                    $result = $this->inner->beforeTraverse($nodes);
+                    if ($result !== null && $result !== $nodes) {
+                        $this->document->markDirty();
+                    }
+
+                    return $result;
+                }
+
+                public function enterNode(Node $node): int|Node|array|null
+                {
+                    $result = $this->inner->enterNode($node);
+                    if ($result instanceof Node || is_array($result) || $result === NodeTraverser::REMOVE_NODE) {
+                        $this->document->markDirty();
+                    }
+
+                    return $result;
+                }
+
+                public function leaveNode(Node $node): int|Node|array|null
+                {
+                    $result = $this->inner->leaveNode($node);
+                    if ($result instanceof Node || is_array($result) || $result === NodeTraverser::REMOVE_NODE) {
+                        $this->document->markDirty();
+                    }
+
+                    return $result;
+                }
+
+                public function afterTraverse(array $nodes): ?array
+                {
+                    $result = $this->inner->afterTraverse($nodes);
+                    if ($result !== null && $result !== $nodes) {
+                        $this->document->markDirty();
+                    }
+
+                    return $result;
+                }
+            };
         }
+
+        $next = self::assertStatementList((new NodeTraverser(...$wrapped))->traverse($current));
+        $this->nodes = $next;
     }
 
     public function markDirty(): void
@@ -111,12 +171,16 @@ final class AstDocument
     public function render(): string
     {
         $nodes = $this->nodes();
+        $printer = new Standard();
+        if ($this->originalTokens === []) {
+            return $printer->prettyPrintFile($nodes);
+        }
 
-        return (new Standard())->printFormatPreserving($nodes, $this->originalNodes, $this->originalTokens);
+        return $printer->printFormatPreserving($nodes, $this->originalNodes, $this->originalTokens);
     }
 
     /**
-     * @param array<Node> $nodes
+     * @param array<mixed> $nodes
      * @return list<Node\Stmt>
      */
     private static function assertStatementList(array $nodes): array
