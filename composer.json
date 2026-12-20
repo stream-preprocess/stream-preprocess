@@ -14,12 +14,14 @@
     "replace": {
         "stream-preprocess/pipeline": "self.version",
         "stream-preprocess/php-parser-bridge": "self.version",
+        "stream-preprocess/power-assert": "self.version",
         "stream-preprocess/unfinal": "self.version"
     },
     "autoload": {
         "psr-4": {
             "StreamPreprocess\\Pipeline\\": "packages/core/pipeline/src/",
             "StreamPreprocess\\PhpParserBridge\\": "packages/integrations/php-parser-bridge/src/",
+            "StreamPreprocess\\PowerAssert\\": "packages/applications/power-assert/src/",
             "StreamPreprocess\\Unfinal\\": "packages/applications/unfinal/src/"
         }
     },
@@ -27,6 +29,7 @@
         "psr-4": {
             "StreamPreprocess\\Pipeline\\": "packages/core/pipeline/tests/",
             "StreamPreprocess\\PhpParserBridge\\": "packages/integrations/php-parser-bridge/tests/",
+            "StreamPreprocess\\PowerAssert\\": "packages/applications/power-assert/tests/",
             "StreamPreprocess\\Unfinal\\": "packages/applications/unfinal/tests/"
         }
     },

@@ -98,6 +98,7 @@ jobs:
         run: |
           php packages/integrations/php-parser-bridge/tests/smoke.php
           php packages/applications/unfinal/tests/smoke.php
+          php packages/applications/power-assert/tests/smoke.php
 
   phpstan:
     name: PHPStan
@@ -143,6 +144,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         working-directory: packages/applications/unfinal
         run: composer phpstan
+      - name: PHPStan power-assert
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: packages/applications/power-assert
+        run: composer phpstan
 
   ecs:
     name: EasyCS
@@ -186,6 +191,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         working-directory: packages/applications/unfinal
         run: composer ecs
+      - name: EasyCS power-assert
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: packages/applications/power-assert
+        run: composer ecs
 
   infection:
     name: Infection ${{ matrix.package }}
@@ -193,7 +202,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        package: [packages/core/pipeline, packages/integrations/php-parser-bridge, packages/applications/unfinal]
+        package: [packages/core/pipeline, packages/integrations/php-parser-bridge, packages/applications/unfinal, packages/applications/power-assert]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: shivammathur/setup-php@2.41.0

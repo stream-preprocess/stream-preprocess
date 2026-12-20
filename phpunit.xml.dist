@@ -21,6 +21,9 @@
         <testsuite name="unfinal">
             <directory>packages/applications/unfinal/tests</directory>
         </testsuite>
+        <testsuite name="power-assert">
+            <directory>packages/applications/power-assert/tests</directory>
+        </testsuite>
     </testsuites>
 
     <source>
@@ -28,6 +31,7 @@
             <directory>packages/core/pipeline/src</directory>
             <directory>packages/integrations/php-parser-bridge/src</directory>
             <directory>packages/applications/unfinal/src</directory>
+            <directory>packages/applications/power-assert/src</directory>
         </include>
     </source>
 </phpunit>
