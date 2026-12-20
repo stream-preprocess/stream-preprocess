@@ -1,8 +1,8 @@
-# TypePHP Adapter Prototype
+# TypePHP Adapter PoC (Proposed Public API)
 
-Prototype middleware adapter connecting [`typephp/typephp`](https://github.com/typephp-php/typephp) to `stream-preprocess/pipeline` without modifying `typephp` or registering `typephp`'s own `file://` stream wrapper.
+Proof-of-concept middleware adapter connecting the forked [`zonuexe/typephp`](https://github.com/zonuexe/typephp/tree/feat/pipeline-integration-api) branch to `stream-preprocess/pipeline` using **only public `TypePHP\TypePHP` APIs** (zero `TypePHP\Internal\*` imports in `src/`).
 
-> This is a prototype kept under `prototypes/` so it does not affect root `composer.json` or `tools/check-composer-dependencies.php`.
+> This is a PoC kept under `prototypes/` so it does not affect root `composer.json` or `tools/check-composer-dependencies.php`.
 
 ## Running Tests
 
@@ -12,7 +12,7 @@ composer install
 vendor/bin/phpunit
 ```
 
-Requires PHP 8.3+ and Composer. Installs `typephp/typephp` (`^0.16.2`) from Packagist and symlinks the sibling packages from this monorepo.
+Requires PHP 8.3+ and Composer. Installs `typephp/typephp` (`dev-feat/pipeline-integration-api`) from [`https://github.com/zonuexe/typephp.git`](https://github.com/zonuexe/typephp/tree/feat/pipeline-integration-api) and symlinks the sibling packages from this monorepo.
 
 `composer.json` sets:
 

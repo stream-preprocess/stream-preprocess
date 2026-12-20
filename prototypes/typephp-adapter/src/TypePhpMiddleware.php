@@ -10,10 +10,6 @@ use StreamPreprocess\Pipeline\HandlerInterface;
 use StreamPreprocess\Pipeline\MiddlewareInterface;
 use StreamPreprocess\Pipeline\StreamRequest;
 use StreamPreprocess\Pipeline\StreamResponse;
-use TypePHP\Internal\Io\StreamWrapper;
-use TypePHP\Internal\Util\Config;
-use TypePHP\Internal\Util\FileFilter;
-use TypePHP\Internal\Util\PathMatcher;
 use TypePHP\TypePHP;
 use function fopen;
 use function fwrite;
@@ -27,8 +23,8 @@ use function stream_get_meta_data;
 use function substr;
 
 /**
- * Prototype middleware that runs TypePHP's source transformer inside a
- * stream-preprocess pipeline without registering TypePHP's own file:// wrapper.
+ * Proof-of-concept middleware using only TypePHP's proposed public pipeline API
+ * (zero TypePHP\Internal\* dependencies).
  *
  * Place this middleware OUTSIDE AstBridge's AstMiddleware (priority < 1000)
  * so that shared AST transforms (e.g. power-assert) are already flushed before
@@ -44,16 +40,21 @@ final class TypePhpMiddleware implements MiddlewareInterface
         private readonly bool $includeOnly = true,
         private readonly bool $resolveRealPath = true,
         private readonly bool $useFileFilter = true,
+        string $cacheSalt = '',
     ) {
         if (!self::$internalPathRegistered) {
             TypePHP::registerInternalPath(__DIR__);
             self::$internalPathRegistered = true;
         }
+
+        if ($cacheSalt !== '') {
+            TypePHP::setCacheSalt($cacheSalt);
+        }
     }
 
     public function process(StreamRequest $request, HandlerInterface $handler): StreamResponse
     {
-        if (StreamWrapper::isRegistered()) {
+        if (TypePHP::isStreamWrapperRegistered()) {
             throw new LogicException(
                 'TypePHP\'s native file:// StreamWrapper is already registered. '
                 . 'Disable auto-boot (extra.typephp.auto-boot: false or auto_boot => false in typephp.php) '
@@ -61,24 +62,19 @@ final class TypePhpMiddleware implements MiddlewareInterface
             );
         }
 
-        if ($this->includeOnly && ($request->options & StreamWrapper::STREAM_OPEN_FOR_INCLUDE) === 0) {
+        if ($this->includeOnly && ($request->options & TypePHP::STREAM_OPEN_FOR_INCLUDE) === 0) {
             return $handler->handle($request);
         }
 
-        $isTypePhpEnabled = Config::isEnabled();
+        $isTypePhpEnabled = TypePHP::isEnabled();
         $resolvedPath = $this->resolvePath($request->path);
-        $hasPreprocessor = StreamWrapper::hasPreprocessorExtension($resolvedPath);
+        $hasPreprocessor = TypePHP::hasPreprocessorExtension($resolvedPath);
 
         if (!$isTypePhpEnabled && !$hasPreprocessor) {
             return $handler->handle($request);
         }
 
-        $normalizedPath = PathMatcher::normalizePath($resolvedPath);
-        if (PathMatcher::isLibraryInternal($normalizedPath) || PathMatcher::isCachePath($normalizedPath)) {
-            return $handler->handle($request);
-        }
-
-        $isAppFile = !$this->useFileFilter || !FileFilter::isFileExcluded($resolvedPath);
+        $isAppFile = !$this->useFileFilter || TypePHP::shouldTransformPath($resolvedPath);
         if (!$isAppFile && !$hasPreprocessor) {
             return $handler->handle($request);
         }
@@ -99,11 +95,11 @@ final class TypePhpMiddleware implements MiddlewareInterface
 
         $instrumentPhase2 = $isAppFile && $isTypePhpEnabled;
         $transformed = $instrumentPhase2
-            ? StreamWrapper::transformSource($source, $resolvedPath)
-            : StreamWrapper::preprocessSource($source, $resolvedPath);
+            ? TypePHP::transformSource($source, $resolvedPath)
+            : TypePHP::preprocessSource($source, $resolvedPath);
 
-        if ($instrumentPhase2 && StreamWrapper::shouldTrackTelemetry()) {
-            StreamWrapper::recordInstrumentedFile($resolvedPath);
+        if ($instrumentPhase2 && TypePHP::shouldTrackTelemetry()) {
+            TypePHP::recordInstrumentedFile($resolvedPath);
         }
 
         if ($transformed === $source) {
