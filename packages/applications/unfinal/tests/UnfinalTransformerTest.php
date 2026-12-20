@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use ReflectionClass;
 use StreamPreprocess\PhpParserBridge\AstDocument;
 use StreamPreprocess\PhpParserBridge\AstMiddleware;
 use StreamPreprocess\PhpParserBridge\AstTransformer;
@@ -19,23 +20,31 @@ use StreamPreprocess\Pipeline\Pattern;
 use StreamPreprocess\Pipeline\Pipe;
 use StreamPreprocess\Pipeline\Pipeline;
 use StreamPreprocess\Pipeline\Priority;
+use StreamPreprocess\Pipeline\Runner\AutoloaderRunner;
 use StreamPreprocess\Pipeline\Runner\BuildFileOutcome;
 use StreamPreprocess\Pipeline\Runner\BuildRunner;
 use StreamPreprocess\Pipeline\StreamRequest;
 use StreamPreprocess\Pipeline\StreamResponse;
 use StreamPreprocess\Unfinal\Internal\StreamWriter;
 use StreamPreprocess\Unfinal\Internal\UnfinalVisitor;
+use function array_diff;
+use function class_exists;
 use function fclose;
 use function file_exists;
 use function file_get_contents;
 use function file_put_contents;
 use function fopen;
 use function fwrite;
+use function is_dir;
+use function mkdir;
 use function rename;
 use function rewind;
+use function rmdir;
+use function scandir;
 use function stream_get_contents;
 use function sys_get_temp_dir;
 use function tempnam;
+use function uniqid;
 use function unlink;
 
 #[CoversClass(UnfinalTransformer::class)]
@@ -51,6 +60,7 @@ use function unlink;
 #[UsesClass(Pattern\Suffix::class)]
 #[UsesClass(Pipe::class)]
 #[UsesClass(Pipeline::class)]
+#[UsesClass(AutoloaderRunner::class)]
 #[UsesClass(BuildRunner::class)]
 #[UsesClass(StreamRequest::class)]
 #[UsesClass(StreamResponse::class)]
@@ -228,5 +238,74 @@ final class UnfinalTransformerTest extends TestCase
                 unlink($phpTarget);
             }
         }
+    }
+
+    public function testAutoloaderRunnerComposesAstBridgeAndUnfinal(): void
+    {
+        $baseDir = sys_get_temp_dir() . '/unfinal-autoload-' . uniqid('', true);
+        $sourceDir = $baseDir . '/src';
+        $cacheDir = $baseDir . '/cache';
+        $this->assertTrue(mkdir($sourceDir, 0777, true));
+        $this->assertTrue(mkdir($cacheDir, 0777, true));
+
+        $className = 'StreamPreprocess\\Unfinal\\AutoloadedBridgeTarget';
+        $sourceFile = $sourceDir . '/AutoloadedBridgeTarget.php';
+        $this->assertNotFalse(file_put_contents(
+            $sourceFile,
+            "<?php\nnamespace StreamPreprocess\\Unfinal;\nfinal class AutoloadedBridgeTarget { final public function ping(): string { return 'ok'; } }\n",
+        ));
+
+        $pipeline = (new Pipeline())
+            ->middleware(new AstMiddleware(), pattern: Pattern::ext('php'))
+            ->transform(new AstTransformer(), Priority::Macro, Pattern::ext('php'))
+            ->transform(new UnfinalTransformer(), Priority::Final, Pattern::ext('php'));
+
+        $runner = new AutoloaderRunner(
+            $pipeline,
+            static fn (string $class): ?string => $class === $className ? $sourceFile : null,
+            $cacheDir,
+        );
+
+        $runner->register();
+        try {
+            $this->assertTrue(class_exists($className));
+            $reflection = $this->reflectLoadedClass($className);
+            $this->assertFalse($reflection->isFinal());
+            $this->assertFalse($reflection->getMethod('ping')->isFinal());
+        } finally {
+            $runner->unregister();
+            $this->removeDirectory($baseDir);
+        }
+    }
+
+    /**
+     * @return ReflectionClass<object>
+     */
+    private function reflectLoadedClass(string $class): ReflectionClass
+    {
+        if (!class_exists($class, false)) {
+            self::fail('Class must be loaded: ' . $class);
+        }
+
+        return new ReflectionClass($class);
+    }
+
+    private function removeDirectory(string $directory): void
+    {
+        if (!is_dir($directory)) {
+            return;
+        }
+        $entries = scandir($directory);
+        if ($entries !== false) {
+            foreach (array_diff($entries, ['.', '..']) as $entry) {
+                $path = $directory . '/' . $entry;
+                if (is_dir($path)) {
+                    $this->removeDirectory($path);
+                } else {
+                    unlink($path);
+                }
+            }
+        }
+        rmdir($directory);
     }
 }
