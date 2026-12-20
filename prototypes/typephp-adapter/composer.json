@@ -43,12 +43,16 @@
                     "stream-preprocess/unfinal": "0.0.1"
                 }
             }
+        },
+        {
+            "type": "vcs",
+            "url": "https://github.com/zonuexe/typephp.git"
         }
     ],
     "require": {
         "php": "^8.3",
         "stream-preprocess/pipeline": "^0.0.1",
-        "typephp/typephp": "^0.16.2"
+        "typephp/typephp": "dev-feat/pipeline-integration-api"
     },
     "require-dev": {
         "phpunit/phpunit": "^11.5",
