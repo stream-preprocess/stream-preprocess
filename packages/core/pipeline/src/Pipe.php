@@ -7,6 +7,10 @@ namespace StreamPreprocess\Pipeline;
 use Closure;
 use LogicException;
 use StreamPreprocess\Pipeline\Internal\FileWrapperState;
+use StreamPreprocess\Pipeline\Internal\FinalStreamContent;
+use StreamPreprocess\Pipeline\Internal\FinalStreamInspectorSet;
+use StreamPreprocess\Pipeline\Internal\FinalStreamObserver;
+use StreamPreprocess\Pipeline\Internal\FinalStreamSnapshot;
 use StreamPreprocess\Pipeline\Internal\NativeStreamOpenException;
 use StreamPreprocess\Pipeline\Internal\Pipeline as InternalPipeline;
 use StreamPreprocess\Pipeline\Pattern\ExtRegistry;
@@ -34,6 +38,8 @@ final class Pipe
     {
         self::ensureWrapperRegistered();
         self::$attached = $pipeline;
+        FinalStreamObserver::clear();
+        ++FileWrapperState::$generation;
     }
 
     /**
@@ -68,6 +74,8 @@ final class Pipe
 
     public static function reset(): void
     {
+        ++FileWrapperState::$generation;
+        FinalStreamObserver::clear();
         self::$attached = null;
         self::$pipeline?->reset();
         ExtRegistry::reset();
@@ -136,6 +144,11 @@ final class Pipe
     {
         if (!FileWrapperState::$registered) {
             class_exists(FileStreamWrapper::class);
+            class_exists(FinalStreamObserver::class);
+            class_exists(FinalStreamContent::class);
+            class_exists(FinalStreamInspectorSet::class);
+            class_exists(FinalStreamSnapshot::class);
+            class_exists(StreamRequest::class);
             class_exists(ExtRegistry::class);
             interface_exists(HandlerInterface::class);
             class_exists(InternalPipeline::class);

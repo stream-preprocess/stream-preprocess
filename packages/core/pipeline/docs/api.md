@@ -472,5 +472,22 @@ The following classes are `@internal` and not part of the public backward-compat
 - `StreamPreprocess\Pipeline\Internal\AtomicFileWriter`
 - `StreamPreprocess\Pipeline\Internal\FileLoader`
 - `StreamPreprocess\Pipeline\Internal\FileWrapperState`
+- `StreamPreprocess\Pipeline\Internal\FinalStreamContent`
+- `StreamPreprocess\Pipeline\Internal\FinalStreamInspectorSet`
+- `StreamPreprocess\Pipeline\Internal\FinalStreamObserver`
+- `StreamPreprocess\Pipeline\Internal\FinalStreamSnapshot`
 - `StreamPreprocess\Pipeline\Internal\NativeStreamOpenException`
 - `StreamPreprocess\Pipeline\Internal\Pipeline`
+
+An experimental internal inspector set can be passed to either runner. It is
+not part of the public API. While inspectors are enabled, `BuildRunner` checks
+transformed and copied output before writing; skipped files have no output to
+inspect. `AutoloaderRunner` checks matched and unmatched source before requiring
+it. Unmatched files use a scoped local stream wrapper to read the inspected
+snapshot while retaining the original canonical path for `__FILE__`, `__DIR__`,
+and `require_once`. Existing matched cache files are rewritten after successful
+inspection. Shared OPcache was tested with the PHP built-in server and PHP-FPM:
+for an unmatched file already cached as bytecode, the wrapper loaded the inspected
+snapshot. This is experimental and does not establish a guarantee for every PHP
+version or configuration. A class already declared by OPcache preload bypasses
+autoloading entirely, so `AutoloaderRunner` cannot inspect or transform it.

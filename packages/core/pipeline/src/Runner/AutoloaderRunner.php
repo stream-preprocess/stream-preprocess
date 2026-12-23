@@ -10,8 +10,12 @@ use InvalidArgumentException;
 use RuntimeException;
 use StreamPreprocess\Pipeline\Internal\AtomicFileWriter;
 use StreamPreprocess\Pipeline\Internal\FileLoader;
+use StreamPreprocess\Pipeline\Internal\FinalStreamInspectorSet;
+use StreamPreprocess\Pipeline\Internal\FinalStreamObserver;
+use StreamPreprocess\Pipeline\Internal\InspectedSourceWrapper;
 use StreamPreprocess\Pipeline\Pipeline;
 use StreamPreprocess\Pipeline\StreamRequest;
+use Throwable;
 use WeakMap;
 use function basename;
 use function class_exists;
@@ -38,8 +42,11 @@ use const DIRECTORY_SEPARATOR;
  *
  * Matched class files are transformed, written atomically to a content-addressed
  * file in the cache directory, and required from the cached path (so __FILE__ and
- * __DIR__ reflect the cached file). Unmatched class files are required directly from
- * their original path. Raw include/require calls and non-class files are not intercepted.
+ * __DIR__ reflect the cached file). Without inspectors, unmatched class files are
+ * required directly from their original path. With inspectors, unmatched files are
+ * inspected and required from a snapshot using the original file identity.
+ * In this experimental mode matched cache files are rewritten after inspection.
+ * Raw include/require calls and non-class files are not intercepted.
  */
 final class AutoloaderRunner
 {
@@ -60,6 +67,7 @@ final class AutoloaderRunner
         private readonly Pipeline $pipeline,
         private readonly Closure $fileResolver,
         private readonly string $cacheDir,
+        private readonly ?FinalStreamInspectorSet $inspectors = null,
     ) {
         if (trim($this->cacheDir) === '') {
             throw new InvalidArgumentException('Cache directory must not be empty.');
@@ -109,6 +117,8 @@ final class AutoloaderRunner
 
         $this->setTransformDepth($fiber, $depth + 1);
         $contents = null;
+        $verifiedSnapshot = null;
+        $inspectors = $this->inspectors?->snapshot() ?? [];
         try {
             $resolvedFile = ($this->fileResolver)($class);
             if ($resolvedFile === false || $resolvedFile === null || $resolvedFile === '' || !is_file($resolvedFile)) {
@@ -117,25 +127,53 @@ final class AutoloaderRunner
             $file = $resolvedFile;
 
             $loader = new FileLoader();
-            $resolved = $this->pipeline->resolve($file, $loader);
-            if ($resolved !== null) {
-                $stream = null;
-                try {
-                    $response = $resolved->handle(new StreamRequest($file, 'rb'));
+            $request = new StreamRequest($file, 'rb');
+            $stream = null;
+            $inspected = null;
+            $snapshotOwner = null;
+            try {
+                $resolved = $this->pipeline->resolve($file, $loader);
+                if ($resolved !== null || $inspectors !== []) {
+                    $response = $resolved === null ? $loader->handle($request) : $resolved->handle($request);
                     $stream = $response->getStream();
-                    $contents = stream_get_contents($stream);
-                    if ($contents === false) {
-                        throw new RuntimeException('Unable to read transformed stream for: ' . $file);
+                    $inspected = FinalStreamObserver::observe($inspectors, $request, $stream, $snapshotOwner);
+                    if ($resolved === null && $snapshotOwner !== null) {
+                        $verifiedSnapshot = $snapshotOwner;
+                    } else {
+                        $contents = stream_get_contents($inspected);
+                        if ($contents === false) {
+                            throw new RuntimeException('Unable to read transformed stream for: ' . $file);
+                        }
                     }
-                } finally {
-                    if (is_resource($stream)) {
-                        fclose($stream);
-                    }
-                    $loader->closeAll();
                 }
+            } catch (Throwable $exception) {
+                $notificationFailure = FinalStreamObserver::failed($inspectors, $request);
+                if ($notificationFailure !== null) {
+                    throw new RuntimeException('Final stream failure observer failed: ' . $notificationFailure->getMessage(), previous: $exception);
+                }
+                throw $exception;
+            } finally {
+                if (is_resource($inspected)) {
+                    fclose($inspected);
+                }
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+                $snapshotOwner = null;
+                $loader->closeAll();
             }
         } finally {
             $this->setTransformDepth($fiber, $depth);
+        }
+
+        if ($verifiedSnapshot !== null) {
+            $canonical = realpath($file);
+            if ($canonical === false) {
+                throw new RuntimeException('Unable to resolve inspected source path: ' . $file);
+            }
+            InspectedSourceWrapper::requireOnce($canonical, $verifiedSnapshot);
+
+            return self::isDeclared($class);
         }
 
         if ($contents === null) {
@@ -145,7 +183,7 @@ final class AutoloaderRunner
         }
 
         $cachedPath = $this->cachedFilePath($file, $contents);
-        if (!is_file($cachedPath)) {
+        if ($inspectors !== [] || !is_file($cachedPath)) {
             AtomicFileWriter::write($cachedPath, $contents);
         }
         self::includeFile($cachedPath);

@@ -39,7 +39,7 @@ final class AtomicFileWriter
         }
     }
 
-    public static function write(string $targetPath, string $contents): void
+    public static function write(string $targetPath, string $contents, ?int $permissions = null): void
     {
         $directory = dirname($targetPath);
         self::ensureDirectory($directory);
@@ -48,6 +48,9 @@ final class AtomicFileWriter
             self::writeAll($stream, $contents, $targetPath);
             fclose($stream);
             $stream = null;
+            if ($permissions !== null) {
+                @chmod($tempPath, $permissions & 0777);
+            }
             if (!@rename($tempPath, $targetPath)) {
                 throw new RuntimeException('Unable to move file into place: ' . $targetPath);
             }

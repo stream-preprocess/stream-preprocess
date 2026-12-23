@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace StreamPreprocess\Pipeline;
 
+use Closure;
+use Fiber;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
@@ -14,10 +16,17 @@ use RuntimeException;
 use StreamPreprocess\Pipeline\Internal\AtomicFileWriter;
 use StreamPreprocess\Pipeline\Internal\FileLoader;
 use StreamPreprocess\Pipeline\Internal\FileWrapperState;
+use StreamPreprocess\Pipeline\Internal\FinalStreamContent;
+use StreamPreprocess\Pipeline\Internal\FinalStreamInspectorSet;
+use StreamPreprocess\Pipeline\Internal\FinalStreamObserver;
+use StreamPreprocess\Pipeline\Internal\FinalStreamSnapshot;
+use StreamPreprocess\Pipeline\Internal\InspectedSourceWrapper;
 use StreamPreprocess\Pipeline\Runner\AutoloaderRunner;
 use function array_diff;
 use function array_values;
 use function class_exists;
+use function file_exists;
+use function file_get_contents;
 use function file_put_contents;
 use function fopen;
 use function fwrite;
@@ -32,15 +41,23 @@ use function spl_autoload_unregister;
 use function str_repeat;
 use function str_replace;
 use function stream_get_contents;
+use function stream_get_wrappers;
 use function strlen;
 use function sys_get_temp_dir;
 use function uniqid;
 use function unlink;
+use function var_export;
 
 #[CoversClass(AutoloaderRunner::class)]
 #[UsesClass(AtomicFileWriter::class)]
 #[UsesClass(FileLoader::class)]
 #[UsesClass(FileStreamWrapper::class)]
+#[UsesClass(FinalStreamContent::class)]
+#[UsesClass(FinalStreamInspectorSet::class)]
+#[UsesClass(FinalStreamObserver::class)]
+#[UsesClass(FinalStreamSnapshot::class)]
+#[UsesClass(InspectedSourceWrapper::class)]
+#[UsesClass(Pipe::class)]
 #[UsesClass(Pipeline::class)]
 #[UsesClass(Internal\Pipeline::class)]
 #[UsesClass(Pattern::class)]
@@ -374,6 +391,252 @@ final class AutoloaderRunnerTest extends TestCase
         }
 
         return new ReflectionClass($class);
+    }
+
+    public function testFinalInspectorFailurePreventsCacheWriteAndClassExecution(): void
+    {
+        $sourceDir = $this->createTemporaryDirectory('autoload-inspect-src-');
+        $cacheDir = $this->createTemporaryDirectory('autoload-inspect-cache-');
+        $file = $sourceDir . '/InspectedClass.php';
+        $marker = $sourceDir . '/executed.txt';
+        $class = 'StreamPreprocess\\Pipeline\\InspectedClass';
+        $source = '<?php namespace StreamPreprocess\\Pipeline; \\file_put_contents(' . var_export($marker, true) . ", 'executed'); class InspectedClass {}";
+        file_put_contents($file, $source);
+        $state = new class() {
+            public bool $reject = true;
+
+            public int $calls = 0;
+        };
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content) use ($state, $source): void {
+            ++$state->calls;
+            if ($content->readAll(4096) !== $source) {
+                throw new RuntimeException('wrong final content');
+            }
+            if ($state->reject) {
+                throw new RuntimeException('class rejected');
+            }
+        }, static function (StreamRequest $request): void {});
+        $pipeline = (new Pipeline())->before(static fn (StreamRequest $request): StreamRequest => $request, pattern: Pattern::ext('php'));
+        $runner = new AutoloaderRunner($pipeline, static fn (string $name): string => $file, $cacheDir, $inspectors);
+        try {
+            $runner->loadClass($class);
+            self::fail('Expected inspection to prevent class loading.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('class rejected', $exception->getMessage());
+        }
+        $this->assertFalse(class_exists($class, false));
+        $this->assertFalse(file_exists($marker));
+        $entries = scandir($cacheDir);
+        $this->assertNotFalse($entries);
+        $this->assertSame([], array_values(array_diff($entries, ['.', '..'])));
+        $state->reject = false;
+        $this->assertTrue($runner->loadClass($class));
+        $this->assertTrue(file_exists($marker));
+        $this->assertSame(2, $state->calls);
+    }
+
+    public function testUnmatchedClassIsInspectedBeforeExecutionWhenInspectorsArePresent(): void
+    {
+        $sourceDir = $this->createTemporaryDirectory('autoload-inspect-unmatched-src-');
+        $cacheDir = $this->createTemporaryDirectory('autoload-inspect-unmatched-cache-');
+        $file = $sourceDir . '/UnmatchedInspected.php';
+        $marker = $sourceDir . '/executed.txt';
+        $class = 'StreamPreprocess\\Pipeline\\UnmatchedInspected';
+        $source = '<?php namespace StreamPreprocess\\Pipeline; \\file_put_contents(' . var_export($marker, true) . ", 'executed'); class UnmatchedInspected {}";
+        file_put_contents($file, $source);
+        $state = new class() {
+            public bool $reject = true;
+        };
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content) use ($source, $state): void {
+            if ($content->readAll(4096) !== $source) {
+                throw new RuntimeException('wrong unmatched content');
+            }
+            if ($state->reject) {
+                throw new RuntimeException('unmatched rejected');
+            }
+        }, static function (StreamRequest $request): void {});
+        $runner = new AutoloaderRunner(new Pipeline(), static fn (string $name): string => $file, $cacheDir, $inspectors);
+        try {
+            $runner->loadClass($class);
+            self::fail('Expected inspection to prevent unmatched class loading.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('unmatched rejected', $exception->getMessage());
+        }
+        $this->assertFalse(class_exists($class, false));
+        $this->assertFalse(file_exists($marker));
+        $entries = scandir($cacheDir);
+        $this->assertNotFalse($entries);
+        $this->assertSame([], array_values(array_diff($entries, ['.', '..'])));
+        $state->reject = false;
+        $this->assertTrue($runner->loadClass($class));
+        $this->assertTrue(file_exists($marker));
+        $reflection = $this->reflectLoadedClass($class);
+        $this->assertSame(realpath($file), $reflection->getFileName());
+    }
+
+    public function testFailedInspectionDoesNotModifyOrExecuteAnExistingCacheFile(): void
+    {
+        $sourceDir = $this->createTemporaryDirectory('autoload-inspect-rejected-src-');
+        $cacheDir = $this->createTemporaryDirectory('autoload-inspect-rejected-cache-');
+        $file = $sourceDir . '/RejectedCache.php';
+        $marker = $sourceDir . '/executed.txt';
+        $class = 'StreamPreprocess\\Pipeline\\RejectedCache';
+        $source = "<?php namespace StreamPreprocess\\Pipeline; class RejectedCache {}";
+        $stale = '<?php \\file_put_contents(' . var_export($marker, true) . ", 'executed');";
+        file_put_contents($file, $source);
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content): void {
+            throw new RuntimeException('cache inspection rejected');
+        }, static function (StreamRequest $request): void {});
+        $runner = new AutoloaderRunner(new Pipeline(), static fn (string $name): string => $file, $cacheDir, $inspectors);
+        $cachePath = Closure::bind(static function (AutoloaderRunner $runner, string $file, string $contents): string {
+            return $runner->cachedFilePath($file, $contents);
+        }, null, AutoloaderRunner::class);
+        $cachedFile = $cachePath($runner, $file, $source);
+        file_put_contents($cachedFile, $stale);
+        try {
+            $runner->loadClass($class);
+            self::fail('Expected inspection to prevent cached class loading.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('cache inspection rejected', $exception->getMessage());
+        }
+        $this->assertFalse(class_exists($class, false));
+        $this->assertFalse(file_exists($marker));
+        $this->assertSame($stale, file_get_contents($cachedFile));
+    }
+
+    public function testInspectedOutputReplacesAnExistingCacheFileBeforeExecution(): void
+    {
+        $sourceDir = $this->createTemporaryDirectory('autoload-inspect-stale-src-');
+        $cacheDir = $this->createTemporaryDirectory('autoload-inspect-stale-cache-');
+        $file = $sourceDir . '/InspectedCache.php';
+        $class = 'StreamPreprocess\\Pipeline\\InspectedCache';
+        $source = "<?php namespace StreamPreprocess\\Pipeline; class InspectedCache { public const FLAG = 'verified'; }";
+        $stale = "<?php namespace StreamPreprocess\\Pipeline; class InspectedCache { public const FLAG = 'stale'; }";
+        file_put_contents($file, $source);
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content) use ($source): void {
+            if ($content->readAll(4096) !== $source) {
+                throw new RuntimeException('wrong final content');
+            }
+        }, static function (StreamRequest $request): void {});
+        $pipeline = (new Pipeline())->before(static fn (StreamRequest $request): StreamRequest => $request, pattern: Pattern::ext('php'));
+        $runner = new AutoloaderRunner($pipeline, static fn (string $name): string => $file, $cacheDir, $inspectors);
+        $cachePath = Closure::bind(static function (AutoloaderRunner $runner, string $file, string $contents): string {
+            return $runner->cachedFilePath($file, $contents);
+        }, null, AutoloaderRunner::class);
+        $cachedFile = $cachePath($runner, $file, $source);
+        file_put_contents($cachedFile, $stale);
+        $this->assertTrue($runner->loadClass($class));
+        $this->assertSame($source, file_get_contents($cachedFile));
+        $reflection = $this->reflectLoadedClass($class);
+        $this->assertSame('verified', $reflection->getConstant('FLAG'));
+    }
+
+    public function testInspectedSourceRetainsIdentityAndRequireOnce(): void
+    {
+        $dir = $this->createTemporaryDirectory('inspected-identity-');
+        $file = $dir . '/Identity.php';
+        $source = <<<'PHP'
+<?php
+namespace StreamPreprocess\Pipeline;
+$GLOBALS['identityExecutions'] = ($GLOBALS['identityExecutions'] ?? 0) + 1;
+class InspectedIdentity { public const FILE = __FILE__; public const DIR = __DIR__; }
+PHP;
+        file_put_contents($file, $source);
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content) use ($source): void {
+            if ($content->readAll(4096) !== $source) {
+                throw new RuntimeException('Unexpected source');
+            }
+        }, static function (StreamRequest $request): void {});
+        $runner = new AutoloaderRunner(new Pipeline(), static fn (string $name): string => $file, $dir, $inspectors);
+        $before = stream_get_wrappers();
+        $this->assertTrue($runner->loadClass('StreamPreprocess\\Pipeline\\InspectedIdentity'));
+        $reflection = $this->reflectLoadedClass('StreamPreprocess\\Pipeline\\InspectedIdentity');
+        $this->assertSame(realpath($file), $reflection->getConstant('FILE'));
+        $this->assertSame(realpath($dir), $reflection->getConstant('DIR'));
+        $this->assertSame(realpath($file), $reflection->getFileName());
+        require_once $file;
+        require_once $dir . '/./Identity.php';
+        $this->assertSame(1, $GLOBALS['identityExecutions']);
+        $this->assertSame($before, stream_get_wrappers());
+    }
+
+    public function testOriginalAlreadyRequiredKeepsRequireOnceIdentity(): void
+    {
+        $dir = $this->createTemporaryDirectory('inspected-already-loaded-');
+        $file = $dir . '/Already.php';
+        file_put_contents($file, '<?php $GLOBALS["alreadyExecutions"] = ($GLOBALS["alreadyExecutions"] ?? 0) + 1;');
+        require_once $file;
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content): void {}, static function (StreamRequest $request): void {});
+        $runner = new AutoloaderRunner(new Pipeline(), static fn (string $name): string => $file, $dir, $inspectors);
+        $before = stream_get_wrappers();
+        $this->assertFalse($runner->loadClass('UnspecifiedClass'));
+        $this->assertSame(1, $GLOBALS['alreadyExecutions']);
+        $this->assertSame($before, stream_get_wrappers());
+    }
+
+    public function testNestedAutoloadAndSuspendedFiberKeepSnapshotsIndependent(): void
+    {
+        $dir = $this->createTemporaryDirectory('inspected-nested-');
+        $parent = $dir . '/Parent.php';
+        $child = $dir . '/Child.php';
+        $other = $dir . '/Other.php';
+        file_put_contents($parent, '<?php namespace StreamPreprocess\\Pipeline; class InspectedParent { public const FILE = __FILE__; }');
+        file_put_contents($child, '<?php namespace StreamPreprocess\\Pipeline; \\Fiber::suspend("loading"); class InspectedChild extends InspectedParent { public const CHILD_FILE = __FILE__; }');
+        file_put_contents($other, '<?php namespace StreamPreprocess\\Pipeline; class InspectedOther { public const FILE = __FILE__; }');
+        $files = [
+            'StreamPreprocess\\Pipeline\\InspectedParent' => $parent,
+            'StreamPreprocess\\Pipeline\\InspectedChild' => $child,
+            'StreamPreprocess\\Pipeline\\InspectedOther' => $other,
+        ];
+        $seen = new class() {
+            /** @var list<string> */
+            public array $paths = [];
+        };
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content) use ($seen): void {
+            $seen->paths[] = $content->readAll(4096);
+        }, static function (StreamRequest $request): void {});
+        $runner = new AutoloaderRunner(new Pipeline(), static fn (string $name): ?string => $files[$name] ?? null, $dir, $inspectors);
+        $before = stream_get_wrappers();
+        $runner->register();
+        try {
+            $fiber = new Fiber(static fn (): bool => class_exists('StreamPreprocess\\Pipeline\\InspectedChild'));
+            $this->assertSame('loading', $fiber->start());
+            $this->assertTrue(class_exists('StreamPreprocess\\Pipeline\\InspectedOther'));
+            $fiber->resume();
+            $this->assertTrue($fiber->getReturn());
+            $this->assertSame(realpath($parent), $this->reflectLoadedClass('StreamPreprocess\\Pipeline\\InspectedParent')->getConstant('FILE'));
+            $this->assertSame(realpath($child), $this->reflectLoadedClass('StreamPreprocess\\Pipeline\\InspectedChild')->getConstant('CHILD_FILE'));
+            $this->assertSame(realpath($other), $this->reflectLoadedClass('StreamPreprocess\\Pipeline\\InspectedOther')->getConstant('FILE'));
+            $this->assertCount(3, $seen->paths);
+        } finally {
+            $runner->unregister();
+        }
+        $this->assertSame($before, stream_get_wrappers());
+    }
+
+    public function testInspectedSourceExceptionCleansUpWrapper(): void
+    {
+        $dir = $this->createTemporaryDirectory('inspected-throw-');
+        $file = $dir . '/Throw.php';
+        file_put_contents($file, '<?php throw new \\RuntimeException("source failed");');
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content): void {}, static function (StreamRequest $request): void {});
+        $runner = new AutoloaderRunner(new Pipeline(), static fn (string $name): string => $file, $dir, $inspectors);
+        $before = stream_get_wrappers();
+        try {
+            $runner->loadClass('MissingThrowClass');
+            self::fail('Expected source exception.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('source failed', $exception->getMessage());
+        }
+        $this->assertSame($before, stream_get_wrappers());
     }
 
     private function createTemporaryDirectory(string $prefix): string

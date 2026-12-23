@@ -6,8 +6,12 @@ namespace StreamPreprocess\Pipeline;
 
 use Closure;
 use Fiber;
+use RuntimeException;
 use StreamPreprocess\Pipeline\Internal\FileWrapperState;
+use StreamPreprocess\Pipeline\Internal\FinalStreamObserver;
+use StreamPreprocess\Pipeline\Internal\FinalStreamSnapshot;
 use StreamPreprocess\Pipeline\Internal\NativeStreamOpenException;
+use Throwable;
 use WeakMap;
 use function chgrp;
 use function chmod;
@@ -97,6 +101,8 @@ final class FileStreamWrapper
     /** @var resource */
     private mixed $stream;
 
+    private ?FinalStreamSnapshot $finalSnapshot = null;
+
     /**
      * @param ?resource $context
      * @return resource|false
@@ -167,20 +173,32 @@ final class FileStreamWrapper
         $depth = self::openDepth($fiber);
         self::setOpenDepth($fiber, $depth + 1);
         try {
+            $request = null;
+            $observers = [];
+            $failureNotified = false;
             if ($depth > 0 || !str_starts_with($mode, 'r') || str_contains($mode, '+')) {
                 $stream = self::nativeOpen($path, $mode, $options, $this->context ?? null);
             } else {
+                $request = new StreamRequest($path, $mode, $options, context: $this->context ?? null);
+                $observers = FinalStreamObserver::snapshot();
                 $pipeline = Pipe::resolve($path);
                 $stream = $pipeline === null
                     ? self::nativeOpen($path, $mode, $options, $this->context ?? null)
-                    : $pipeline(new StreamRequest($path, $mode, $options, context: $this->context ?? null))->getStream();
+                    : $pipeline($request)->getStream();
             }
 
             if (!is_resource($stream)) {
+                if ($request !== null) {
+                    $failureNotified = true;
+                    $notificationFailure = FinalStreamObserver::failed($observers, $request);
+                    if ($notificationFailure !== null) {
+                        throw $notificationFailure;
+                    }
+                }
+
                 return false;
             }
 
-            $this->stream = $stream;
             $opened_path = self::native(static function () use ($path, $options): string {
                 $resolved = ($options & STREAM_USE_PATH) !== 0 || str_starts_with($path, 'file://')
                     ? stream_resolve_include_path($path)
@@ -193,10 +211,29 @@ final class FileStreamWrapper
 
                 return $canonical === false ? $resolved : $canonical;
             });
+            if ($request !== null) {
+                $stream = FinalStreamObserver::observe($observers, $request, $stream, $this->finalSnapshot);
+            }
+            $this->stream = $stream;
 
             return true;
-        } catch (NativeStreamOpenException) {
+        } catch (NativeStreamOpenException $exception) {
+            if ($request !== null && !$failureNotified) {
+                $notificationFailure = FinalStreamObserver::failed($observers, $request);
+                if ($notificationFailure !== null) {
+                    throw new RuntimeException('Final stream failure observer failed: ' . $notificationFailure->getMessage(), previous: $exception);
+                }
+            }
+
             return false;
+        } catch (Throwable $exception) {
+            if ($request !== null && !$failureNotified) {
+                $notificationFailure = FinalStreamObserver::failed($observers, $request);
+                if ($notificationFailure !== null) {
+                    throw new RuntimeException('Final stream failure observer failed: ' . $notificationFailure->getMessage(), previous: $exception);
+                }
+            }
+            throw $exception;
         } finally {
             self::setOpenDepth($fiber, $depth);
         }
@@ -249,6 +286,7 @@ final class FileStreamWrapper
             fclose($this->stream);
         }
         unset($this->stream);
+        $this->finalSnapshot = null;
     }
 
     /**

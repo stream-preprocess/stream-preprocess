@@ -12,6 +12,10 @@ use RuntimeException;
 use StreamPreprocess\Pipeline\Internal\AtomicFileWriter;
 use StreamPreprocess\Pipeline\Internal\FileLoader;
 use StreamPreprocess\Pipeline\Internal\FileWrapperState;
+use StreamPreprocess\Pipeline\Internal\FinalStreamContent;
+use StreamPreprocess\Pipeline\Internal\FinalStreamInspectorSet;
+use StreamPreprocess\Pipeline\Internal\FinalStreamObserver;
+use StreamPreprocess\Pipeline\Internal\FinalStreamSnapshot;
 use StreamPreprocess\Pipeline\Runner\BuildFileOutcome;
 use StreamPreprocess\Pipeline\Runner\BuildResult;
 use StreamPreprocess\Pipeline\Runner\BuildRunner;
@@ -48,6 +52,10 @@ use function unlink;
 #[CoversClass(AtomicFileWriter::class)]
 #[CoversClass(FileLoader::class)]
 #[UsesClass(FileStreamWrapper::class)]
+#[UsesClass(FinalStreamContent::class)]
+#[UsesClass(FinalStreamInspectorSet::class)]
+#[UsesClass(FinalStreamObserver::class)]
+#[UsesClass(FinalStreamSnapshot::class)]
 #[UsesClass(Pipe::class)]
 #[UsesClass(Pipeline::class)]
 #[UsesClass(Internal\Pipeline::class)]
@@ -406,6 +414,189 @@ final class BuildRunnerTest extends TestCase
         $missingResponse = $loader->handle(new StreamRequest($sourceDir . '/missing.txt', 'rb'));
         $this->expectException(RuntimeException::class);
         $missingResponse->getStream();
+    }
+
+    public function testFinalInspectorFailurePreservesExistingTargetAndStopsLaterInspectors(): void
+    {
+        $sourceDir = $this->createTemporaryDirectory('build-inspect-src-');
+        $targetDir = $this->createTemporaryDirectory('build-inspect-target-');
+        $source = $sourceDir . '/source.php';
+        $target = $targetDir . '/target.php';
+        file_put_contents($source, 'source');
+        file_put_contents($target, 'existing');
+        $events = new class() {
+            /** @var list<string> */
+            public array $items = [];
+        };
+        $pipeline = (new Pipeline())->middleware(function (StreamRequest $request, HandlerInterface $next): StreamResponse {
+            $response = $next->handle($request);
+
+            return $response->withResource($this->memoryStream('final output'));
+        });
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content) use ($events, $source): void {
+            $events->items[] = $request->path === $source ? $content->readAll(20) : 'wrong path';
+            throw new RuntimeException('inspection rejected');
+        }, static function (StreamRequest $request) use ($events): void {
+            $events->items[] = 'first failed';
+        });
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content) use ($events): void {
+            $events->items[] = 'unexpected inspection';
+        }, static function (StreamRequest $request) use ($events): void {
+            $events->items[] = 'second failed';
+        });
+        $runner = new BuildRunner($pipeline, inspectors: $inspectors);
+        try {
+            $runner->buildFile($source, $target);
+            self::fail('Expected inspection to prevent the write.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('inspection rejected', $exception->getMessage());
+        }
+        $this->assertSame('existing', file_get_contents($target));
+        $this->assertSame(['final output', 'first failed', 'second failed'], $events->items);
+        $entries = scandir($targetDir);
+        $this->assertNotFalse($entries);
+        $this->assertSame(['target.php'], array_values(array_diff($entries, ['.', '..'])));
+    }
+
+    public function testUnmatchedCopyIsInspectedAndSkipHasNoOutputToInspect(): void
+    {
+        $sourceDir = $this->createTemporaryDirectory('build-inspect-copy-src-');
+        $targetDir = $this->createTemporaryDirectory('build-inspect-copy-out-');
+        $source = $sourceDir . '/source.txt';
+        $target = $targetDir . '/target.txt';
+        file_put_contents($source, 'unmatched');
+        $this->assertTrue(chmod($source, 0751));
+        $state = new class() {
+            public bool $reject = true;
+
+            public int $calls = 0;
+        };
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content) use ($state): void {
+            ++$state->calls;
+            if ($content->readAll(20) !== 'unmatched') {
+                throw new RuntimeException('unexpected content');
+            }
+            if ($state->reject) {
+                throw new RuntimeException('copy rejected');
+            }
+        }, static function (StreamRequest $request): void {});
+        $copyRunner = new BuildRunner(new Pipeline(), inspectors: $inspectors);
+        try {
+            $copyRunner->buildFile($source, $target);
+            self::fail('Expected inspection to reject the copy.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('copy rejected', $exception->getMessage());
+        }
+        $this->assertFalse(file_exists($target));
+        $state->reject = false;
+        $this->assertSame(BuildFileOutcome::Copied, $copyRunner->buildFile($source, $target));
+        $this->assertSame('unmatched', file_get_contents($target));
+        $sourcePermissions = fileperms($source);
+        $targetPermissions = fileperms($target);
+        $this->assertIsInt($sourcePermissions);
+        $this->assertIsInt($targetPermissions);
+        $this->assertSame($sourcePermissions & 0777, $targetPermissions & 0777);
+        $skip = new BuildRunner(new Pipeline(), UnmatchedFilePolicy::Skip, $inspectors);
+        $this->assertSame(BuildFileOutcome::Skipped, $skip->buildFile($source, $targetDir . '/skip.txt'));
+        $this->assertSame(2, $state->calls);
+        $this->assertFalse(file_exists($targetDir . '/skip.txt'));
+    }
+
+    public function testFailureNotificationsPreserveTheInspectionException(): void
+    {
+        $sourceDir = $this->createTemporaryDirectory('build-inspect-notify-src-');
+        $targetDir = $this->createTemporaryDirectory('build-inspect-notify-out-');
+        $source = $sourceDir . '/source.txt';
+        $target = $targetDir . '/target.txt';
+        file_put_contents($source, 'source');
+        file_put_contents($target, 'existing');
+        $events = new class() {
+            /** @var list<string> */
+            public array $items = [];
+        };
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content): void {
+            throw new RuntimeException('inspection failed');
+        }, static function (StreamRequest $request) use ($events): void {
+            $events->items[] = 'first';
+            throw new RuntimeException('notification failed');
+        });
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content): void {
+            throw new RuntimeException('unexpected inspector');
+        }, static function (StreamRequest $request) use ($events): void {
+            $events->items[] = 'second';
+        });
+        try {
+            (new BuildRunner(new Pipeline(), inspectors: $inspectors))->buildFile($source, $target);
+            self::fail('Expected inspection to fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Final stream failure observer failed: notification failed', $exception->getMessage());
+            $this->assertSame('inspection failed', $exception->getPrevious()?->getMessage());
+        }
+        $this->assertSame(['first', 'second'], $events->items);
+        $this->assertSame('existing', file_get_contents($target));
+    }
+
+    public function testRunnerInspectorsDoNotUseTheGlobalPipeRegistry(): void
+    {
+        $sourceDir = $this->createTemporaryDirectory('build-inspect-isolated-src-');
+        $targetDir = $this->createTemporaryDirectory('build-inspect-isolated-out-');
+        $source = $sourceDir . '/source.txt';
+        $target = $targetDir . '/target.txt';
+        file_put_contents($source, 'source');
+        $events = new class() {
+            /** @var list<string> */
+            public array $items = [];
+        };
+        Pipe::before(static fn (StreamRequest $request): StreamRequest => $request, pattern: Pattern::suffix($source));
+        FinalStreamObserver::register(static function (StreamRequest $request, FinalStreamContent $content) use ($events, $source): void {
+            if ($request->path === $source) {
+                $events->items[] = 'global';
+            }
+        }, static function (StreamRequest $request): void {});
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content) use ($events): void {
+            $events->items[] = $content->readAll(20);
+        }, static function (StreamRequest $request): void {});
+        try {
+            $runner = new BuildRunner(new Pipeline(), inspectors: $inspectors);
+            $this->assertSame(BuildFileOutcome::Copied, $runner->buildFile($source, $target));
+        } finally {
+            Pipe::reset();
+        }
+        $this->assertSame(['source'], $events->items);
+        $this->assertSame('source', file_get_contents($target));
+    }
+
+    public function testInspectorRegistrationsAreSnapshottedForEachBuild(): void
+    {
+        $sourceDir = $this->createTemporaryDirectory('build-inspect-snapshot-src-');
+        $targetDir = $this->createTemporaryDirectory('build-inspect-snapshot-out-');
+        $source = $sourceDir . '/source.txt';
+        file_put_contents($source, 'source');
+        $state = new class() {
+            /** @var list<string> */
+            public array $calls = [];
+
+            public bool $registered = false;
+        };
+        $inspectors = new FinalStreamInspectorSet();
+        $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content) use ($state, $inspectors): void {
+            $state->calls[] = 'first';
+            if (!$state->registered) {
+                $state->registered = true;
+                $inspectors->register(static function (StreamRequest $request, FinalStreamContent $content) use ($state): void {
+                    $state->calls[] = 'second';
+                }, static function (StreamRequest $request): void {});
+            }
+        }, static function (StreamRequest $request): void {});
+        $runner = new BuildRunner(new Pipeline(), inspectors: $inspectors);
+        $this->assertSame(BuildFileOutcome::Copied, $runner->buildFile($source, $targetDir . '/one.txt'));
+        $this->assertSame(['first'], $state->calls);
+        $this->assertSame(BuildFileOutcome::Copied, $runner->buildFile($source, $targetDir . '/two.txt'));
+        $this->assertSame(['first', 'first', 'second'], $state->calls);
     }
 
     private function createTemporaryDirectory(string $prefix): string

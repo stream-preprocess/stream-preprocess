@@ -12,18 +12,23 @@ use RuntimeException;
 use SplFileInfo;
 use StreamPreprocess\Pipeline\Internal\AtomicFileWriter;
 use StreamPreprocess\Pipeline\Internal\FileLoader;
+use StreamPreprocess\Pipeline\Internal\FinalStreamInspectorSet;
+use StreamPreprocess\Pipeline\Internal\FinalStreamObserver;
 use StreamPreprocess\Pipeline\Pipeline;
 use StreamPreprocess\Pipeline\StreamRequest;
+use Throwable;
 use function array_pop;
 use function array_reverse;
 use function basename;
 use function dirname;
 use function explode;
 use function fclose;
+use function fileperms;
 use function getcwd;
 use function implode;
 use function is_dir;
 use function is_file;
+use function is_int;
 use function is_readable;
 use function is_resource;
 use function preg_match;
@@ -44,12 +49,15 @@ use const DIRECTORY_SEPARATOR;
  *
  * Output files are intended to be executed from the target directory, so PHP
  * magic constants such as __FILE__ and __DIR__ reflect the built output paths.
+ * An internal experimental inspector set can inspect transformed and copied
+ * output before writing; skipped files produce no output and are not inspected.
  */
 final readonly class BuildRunner
 {
     public function __construct(
         private Pipeline $pipeline,
         private UnmatchedFilePolicy $unmatched = UnmatchedFilePolicy::Copy,
+        private ?FinalStreamInspectorSet $inspectors = null,
     ) {
     }
 
@@ -70,34 +78,51 @@ final readonly class BuildRunner
             throw new InvalidArgumentException('Target path must not be the same as source path: ' . $targetPath);
         }
 
+        $inspectors = $this->inspectors?->snapshot() ?? [];
         $loader = new FileLoader();
-        $resolved = $this->pipeline->resolve($sourcePath, $loader);
-        if ($resolved === null) {
-            if ($this->unmatched === UnmatchedFilePolicy::Skip) {
-                return BuildFileOutcome::Skipped;
-            }
-            AtomicFileWriter::copy($sourcePath, $targetPath);
-
-            return BuildFileOutcome::Copied;
-        }
-
+        $request = new StreamRequest($sourcePath, 'rb');
         $stream = null;
+        $inspected = null;
+        $snapshotOwner = null;
         try {
-            $response = $resolved->handle(new StreamRequest($sourcePath, 'rb'));
+            $resolved = $this->pipeline->resolve($sourcePath, $loader);
+            if ($resolved === null) {
+                if ($this->unmatched === UnmatchedFilePolicy::Skip) {
+                    return BuildFileOutcome::Skipped;
+                }
+                if ($inspectors === []) {
+                    AtomicFileWriter::copy($sourcePath, $targetPath);
+
+                    return BuildFileOutcome::Copied;
+                }
+            }
+            $response = $resolved === null ? $loader->handle($request) : $resolved->handle($request);
             $stream = $response->getStream();
-            $contents = stream_get_contents($stream);
+            $inspected = FinalStreamObserver::observe($inspectors, $request, $stream, $snapshotOwner);
+            $contents = stream_get_contents($inspected);
             if ($contents === false) {
                 throw new RuntimeException('Unable to read transformed stream for: ' . $sourcePath);
             }
-            AtomicFileWriter::write($targetPath, $contents);
+            $permissions = $resolved === null ? @fileperms($sourcePath) : false;
+            AtomicFileWriter::write($targetPath, $contents, is_int($permissions) ? $permissions : null);
+
+            return $resolved === null ? BuildFileOutcome::Copied : BuildFileOutcome::Transformed;
+        } catch (Throwable $exception) {
+            $notificationFailure = FinalStreamObserver::failed($inspectors, $request);
+            if ($notificationFailure !== null) {
+                throw new RuntimeException('Final stream failure observer failed: ' . $notificationFailure->getMessage(), previous: $exception);
+            }
+            throw $exception;
         } finally {
+            if (is_resource($inspected)) {
+                fclose($inspected);
+            }
             if (is_resource($stream)) {
                 fclose($stream);
             }
+            $snapshotOwner = null;
             $loader->closeAll();
         }
-
-        return BuildFileOutcome::Transformed;
     }
 
     public function buildDirectory(string $sourceDir, string $targetDir): BuildResult
