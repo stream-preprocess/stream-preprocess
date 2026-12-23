@@ -7,9 +7,11 @@ namespace StreamPreprocess\Pipeline;
 use Fiber;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use StreamPreprocess\Pipeline\Pattern\ExtRegistry;
 
+#[UsesClass(Internal\FinalStreamObserver::class)]
 #[CoversClass(Pattern::class)]
 #[CoversClass(Pattern\ExtRegistry::class)]
 #[CoversClass(Pattern\Ext::class)]

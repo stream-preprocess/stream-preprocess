@@ -17,6 +17,7 @@ use function file_put_contents;
 use function fopen;
 use function stream_get_meta_data;
 
+#[UsesClass(Internal\FinalStreamObserver::class)]
 #[CoversClass(Pipe::class)]
 #[UsesClass(FileStreamWrapper::class)]
 #[UsesClass(Internal\Pipeline::class)]

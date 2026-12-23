@@ -54,6 +54,7 @@ use const STREAM_REPORT_ERRORS;
 use const STREAM_SOCK_STREAM;
 use const STREAM_USE_PATH;
 
+#[UsesClass(Internal\FinalStreamObserver::class)]
 #[CoversClass(FileStreamWrapper::class)]
 #[UsesClass(Pipe::class)]
 #[UsesClass(Internal\Pipeline::class)]

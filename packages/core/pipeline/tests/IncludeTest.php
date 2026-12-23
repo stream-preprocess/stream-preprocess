@@ -42,6 +42,7 @@ use const E_NOTICE;
 use const E_WARNING;
 use const PATH_SEPARATOR;
 
+#[UsesClass(Internal\FinalStreamObserver::class)]
 #[CoversClass(FileStreamWrapper::class)]
 #[CoversClass(Pipe::class)]
 #[UsesClass(Internal\Pipeline::class)]

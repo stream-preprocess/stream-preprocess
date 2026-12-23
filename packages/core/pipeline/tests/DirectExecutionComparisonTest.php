@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use StreamPreprocess\Pipeline\Internal\FinalStreamObserver;
 use StreamPreprocess\Pipeline\Internal\NativeStreamOpenException;
 use StreamPreprocess\Pipeline\Pattern\ExtRegistry;
 use function fclose;
@@ -27,6 +28,7 @@ use function unlink;
 #[CoversClass(Pipe::class)]
 #[CoversClass(Internal\Pipeline::class)]
 #[UsesClass(FileStreamWrapper::class)]
+#[UsesClass(FinalStreamObserver::class)]
 #[UsesClass(Pattern::class)]
 #[UsesClass(Pattern\AllOf::class)]
 #[UsesClass(Pattern\Ext::class)]

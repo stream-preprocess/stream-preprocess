@@ -26,6 +26,7 @@ use function set_error_handler;
 use function stream_get_meta_data;
 use function unlink;
 
+#[UsesClass(Internal\FinalStreamObserver::class)]
 #[CoversClass(FileStreamWrapper::class)]
 #[CoversClass(Pipe::class)]
 #[UsesClass(Internal\Pipeline::class)]

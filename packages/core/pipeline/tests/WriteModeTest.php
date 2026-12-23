@@ -23,6 +23,7 @@ use const LOCK_EX;
 use const LOCK_NB;
 use const LOCK_UN;
 
+#[UsesClass(Internal\FinalStreamObserver::class)]
 #[CoversClass(FileStreamWrapper::class)]
 #[UsesClass(Pattern::class)]
 #[UsesClass(Pattern\ExtRegistry::class)]

@@ -19,6 +19,7 @@ use function stream_get_contents;
 use function stream_get_meta_data;
 use function strlen;
 
+#[UsesClass(Internal\FinalStreamObserver::class)]
 #[CoversClass(Pipeline::class)]
 #[CoversClass(Pipe::class)]
 #[UsesClass(Pattern::class)]

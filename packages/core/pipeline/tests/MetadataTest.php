@@ -32,6 +32,7 @@ use function unlink;
 use const E_ALL;
 use const STREAM_URL_STAT_QUIET;
 
+#[UsesClass(Internal\FinalStreamObserver::class)]
 #[CoversClass(FileStreamWrapper::class)]
 #[UsesClass(Pattern::class)]
 #[UsesClass(Pattern\ExtRegistry::class)]

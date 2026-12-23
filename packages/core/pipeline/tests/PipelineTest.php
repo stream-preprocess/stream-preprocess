@@ -37,6 +37,7 @@ use function sys_get_temp_dir;
 use function unlink;
 use const E_ALL;
 
+#[UsesClass(Internal\FinalStreamObserver::class)]
 #[CoversClass(Pipe::class)]
 #[CoversClass(Internal\Pipeline::class)]
 #[CoversClass(FileStreamWrapper::class)]

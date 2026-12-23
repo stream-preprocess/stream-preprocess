@@ -27,6 +27,7 @@ use const STREAM_IPPROTO_IP;
 use const STREAM_PF_UNIX;
 use const STREAM_SOCK_STREAM;
 
+#[UsesClass(Internal\FinalStreamObserver::class)]
 #[CoversClass(FileStreamWrapper::class)]
 #[UsesClass(Pipe::class)]
 #[UsesClass(Internal\Pipeline::class)]
