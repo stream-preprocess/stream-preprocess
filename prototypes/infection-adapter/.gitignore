@@ -1,0 +1,6 @@
+/vendor/
+/.phpunit.cache/
+/tests/fixtures/subject/.infection/
+/tests/fixtures/subject/.phpunit.cache/
+/tests/fixtures/default-subject/.infection/
+/tests/fixtures/default-subject/.phpunit.cache/

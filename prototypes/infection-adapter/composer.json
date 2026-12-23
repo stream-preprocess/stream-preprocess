@@ -1,0 +1,73 @@
+{
+    "name": "stream-preprocess/infection-adapter-prototype",
+    "description": "Prototype for an explicit Infection mutant-source hook",
+    "type": "project",
+    "license": "MIT",
+    "repositories": [
+        {
+            "type": "vcs",
+            "url": "https://github.com/stream-preprocess/infection.git",
+            "no-api": true
+        },
+        {
+            "type": "path",
+            "url": "../../packages/core/pipeline",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "stream-preprocess/pipeline": "0.0.1"
+                }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../../packages/integrations/php-parser-bridge",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "stream-preprocess/php-parser-bridge": "0.0.1"
+                }
+            }
+        }
+    ],
+    "require": {
+        "php": "^8.3",
+        "infection/infection": "dev-experiment/mutant-loader-hook as 0.35.16",
+        "stream-preprocess/pipeline": "^0.0.1"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5",
+        "stream-preprocess/php-parser-bridge": "^0.0.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "StreamPreprocess\\InfectionAdapter\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "StreamPreprocess\\InfectionAdapter\\": "tests/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "infection/extension-installer": true
+        },
+        "sort-packages": true,
+        "platform": {
+            "php": "8.3.0"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "smoke": "php tests/smoke.php",
+        "check": [
+            "@test",
+            "@smoke",
+            "@verify-final",
+            "@preload-smoke"
+        ],
+        "verify-final": "php tests/final-verifier-smoke.php",
+        "preload-smoke": "php tests/preload-smoke.php"
+    }
+}

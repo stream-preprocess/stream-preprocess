@@ -1,0 +1,6 @@
+{
+    "source": { "directories": ["src"] },
+    "phpUnit": { "configDir": ".", "customPath": "../../../vendor/bin/phpunit" },
+    "mutators": { "@default": false, "Plus": true, "Minus": true },
+    "tmpDir": ".infection"
+}
